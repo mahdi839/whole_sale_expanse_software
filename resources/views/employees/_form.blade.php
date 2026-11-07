@@ -6,6 +6,22 @@
 
 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
     <div>
+        <label class="{{ $labelClass }}">Shop</label>
+        @if(auth()->user()->canManageAllShops())
+            <select name="shop_id" class="{{ $inputClass }}">
+                <option value="">Central / all shops</option>
+                @foreach($shops ?? [] as $shop)
+                    <option value="{{ $shop->id }}" @selected(old('shop_id', $employee?->shop_id) == $shop->id)>{{ $shop->displayLabel() }}</option>
+                @endforeach
+            </select>
+            <p class="text-xs text-gray-400 mt-1">This employee's salary and advances count against this shop's profit on the dashboard.</p>
+        @else
+            <div class="{{ $inputClass }} flex items-center">{{ auth()->user()->shop?->displayLabel() ?? 'No shop assigned' }}</div>
+        @endif
+        @error('shop_id')<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror
+    </div>
+
+    <div>
         <label class="{{ $labelClass }}">Name</label>
         <input type="text" name="name" value="{{ old('name', $employee?->name) }}" class="{{ $inputClass }}">
         @error('name')<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Employee;
+use App\Models\Shop;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 
@@ -13,6 +14,7 @@ class EmployeeController extends Controller
         $search = $request->input('search');
 
         $employees = Employee::query()
+            ->with('shop')
             ->withSum('salaries as paid_salary_total', 'amount')
             ->withSum('salaryAdvances as advance_salary_total', 'amount')
             ->when($search, fn ($query) => $query->where(function ($sub) use ($search) {
@@ -31,8 +33,9 @@ class EmployeeController extends Controller
     public function create()
     {
         $employee = new Employee(['joining_date' => now()->toDateString()]);
+        $shops = $this->shopOptions();
 
-        return view('employees.create', compact('employee'));
+        return view('employees.create', compact('employee', 'shops'));
     }
 
     public function store(Request $request)
@@ -81,7 +84,9 @@ class EmployeeController extends Controller
 
     public function edit(Employee $employee)
     {
-        return view('employees.edit', compact('employee'));
+        $shops = $this->shopOptions();
+
+        return view('employees.edit', compact('employee', 'shops'));
     }
 
     public function update(Request $request, Employee $employee)
@@ -91,9 +96,15 @@ class EmployeeController extends Controller
         return redirect()->route('employees.index')->with('success', 'Employee updated successfully.');
     }
 
+    private function shopOptions()
+    {
+        return Shop::where('is_active', true)->orderBy('name')->get();
+    }
+
     private function validated(Request $request): array
     {
-        return $request->validate([
+        $data = $request->validate([
+            'shop_id' => 'nullable|exists:shops,id',
             'name' => 'required|string|max:255',
             'phone' => 'nullable|string|max:30',
             'address' => 'nullable|string|max:1000',
@@ -102,5 +113,12 @@ class EmployeeController extends Controller
             'joining_date' => 'nullable|date',
             'salary_amount' => 'required|numeric|min:0',
         ]);
+
+        // Shop users can only add/edit employees of their own shop.
+        if (! auth()->user()->canManageAllShops()) {
+            $data['shop_id'] = auth()->user()->shop_id;
+        }
+
+        return $data;
     }
 }

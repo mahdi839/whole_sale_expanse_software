@@ -51,8 +51,17 @@
                     </a>
 
                     {{-- Active filter badges --}}
-                    @if ($filters['dateFrom'] || $filters['dateTo'] || $filters['paymentStatus'])
+                    @php
+                        $selectedShop = $filters['shopId'] ? $shops->firstWhere('id', $filters['shopId']) : null;
+                    @endphp
+                    @if ($filters['dateFrom'] || $filters['dateTo'] || $filters['paymentStatus'] || $selectedShop)
                         <div class="flex flex-wrap items-center gap-2 sm:ml-2">
+                            @if ($selectedShop)
+                                <span
+                                    class="inline-flex items-center gap-1 px-2.5 py-1 bg-teal-50 text-teal-700 border border-teal-200 rounded-full text-xs font-medium">
+                                    🏬 {{ $selectedShop->displayLabel() }}
+                                </span>
+                            @endif
                             @if ($filters['dateFrom'] || $filters['dateTo'])
                                 <span
                                     class="inline-flex items-center gap-1 px-2.5 py-1 bg-blue-50 text-blue-700 border border-blue-200 rounded-full text-xs font-medium">
@@ -105,6 +114,11 @@
                         <p class="text-xs text-gray-400 mt-0.5">
                             Sales - cost - return profit - expenses - salaries - advances
                         </p>
+                        @if ($filters['shopId'])
+                            <p class="text-xs text-gray-400 mt-0.5">
+                                Only this shop's expenses &amp; employees
+                            </p>
+                        @endif
                     </div>
                 </div>
             @endif
@@ -141,7 +155,7 @@
                     <p class="text-xl font-medium mt-0.5 text-indigo-600">
                         {{ number_format($stats['total_stock_cost_value'], 2) }}</p>
                     <p class="text-xs text-gray-400 mt-0.5">
-                        At purchase price · {{ number_format($stats['total_stock_qty']) }} pcs · {{ $stats['stock_scope_label'] }}
+                        Current · at purchase price · {{ number_format($stats['total_stock_qty']) }} pcs · {{ $stats['stock_scope_label'] }}
                     </p>
                     <p class="text-xs text-gray-400 mt-0.5">
                         Retail: {{ number_format($stats['total_stock_retail_value'], 2) }}
@@ -265,6 +279,9 @@
                         ৳{{ number_format($stats['total_purchases'], 2) }}</p>
                     <p class="text-xs text-gray-400 mt-0.5">
                         {{ $filters['dateFrom'] || $filters['dateTo'] ? 'Filtered period' : 'All time' }}</p>
+                    @if ($stats['purchases_are_central'])
+                        <p class="text-xs text-amber-600 mt-0.5">Central purchases · all shops</p>
+                    @endif
                 </div>
             </div>
 
@@ -283,6 +300,9 @@
                     <p class="text-xs text-gray-400 mt-0.5">
                         {{ $filters['dateFrom'] || $filters['dateTo'] ? 'Filtered period' : 'All time' }}
                     </p>
+                    @if ($filters['shopId'])
+                        <p class="text-xs text-gray-400 mt-0.5">This shop's employees</p>
+                    @endif
                 </div>
             </div>
 
@@ -298,6 +318,9 @@
                     <p class="text-xl font-medium mt-0.5 text-red-500">
                         ৳{{ number_format($stats['total_purchase_due'], 2) }}</p>
                     <p class="text-xs text-gray-400 mt-0.5">Owed to suppliers</p>
+                    @if ($stats['purchases_are_central'])
+                        <p class="text-xs text-amber-600 mt-0.5">Central purchases · all shops</p>
+                    @endif
                 </div>
             </div>
 

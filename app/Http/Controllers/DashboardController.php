@@ -50,16 +50,24 @@ class DashboardController extends Controller
                 ->when($shopId, fn ($q) => $q->where('shop_id', $shopId));
         };
 
-        $salaryScope = function ($q) use ($dateFrom, $dateTo) {
+        // Salaries/advances are counted on the day they were paid (same cash basis as expenses).
+        // With a shop selected, only employees assigned to that shop are counted;
+        // central employees (no shop) only appear under "All shops".
+        $salaryScope = function ($q) use ($dateFrom, $dateTo, $shopId) {
             $q->when($dateFrom, fn ($q) => $q->whereDate('created_at', '>=', $dateFrom))
-                ->when($dateTo, fn ($q) => $q->whereDate('created_at', '<=', $dateTo));
+                ->when($dateTo, fn ($q) => $q->whereDate('created_at', '<=', $dateTo))
+                ->when($shopId, fn ($q) => $q->whereHas('employee', fn ($employee) => $employee->where('shop_id', $shopId)));
         };
 
-        $saleReturnScope = function ($q) use ($dateFrom, $dateTo, $shopId) {
+        // Returns are dated by their entry date (same as the Sale Returns page) and follow
+        // the shop and payment status of the sale they came from.
+        $saleReturnScope = function ($q) use ($dateFrom, $dateTo, $shopId, $paymentStatus) {
             $q->where('return_status', 'approved')
-                ->when($shopId, fn ($q) => $q->whereHas('sale', fn ($sale) => $sale->where('shop_id', $shopId)))
-                ->when($dateFrom, fn ($q) => $q->whereDate('created_at', '>=', $dateFrom))
-                ->when($dateTo, fn ($q) => $q->whereDate('created_at', '<=', $dateTo));
+                ->when($shopId || $paymentStatus, fn ($q) => $q->whereHas('sale', fn ($sale) => $sale
+                    ->when($shopId, fn ($sale) => $sale->where('shop_id', $shopId))
+                    ->when($paymentStatus, fn ($sale) => $sale->where('payment_status', $paymentStatus))))
+                ->when($dateFrom, fn ($q) => $q->whereDate('entry_date', '>=', $dateFrom))
+                ->when($dateTo, fn ($q) => $q->whereDate('entry_date', '<=', $dateTo));
         };
 
         $purchaseReturnScope = function ($q) use ($dateFrom, $dateTo) {
@@ -102,6 +110,8 @@ class DashboardController extends Controller
             'pending_stock_cost_value' => (float) ($pendingStockValue->cost_value ?? 0),
             'pending_stock_retail_value' => (float) ($pendingStockValue->retail_value ?? 0),
             'stock_scope_label' => $shopId ? 'Assigned shop' : 'Central + shops',
+            // Purchases are made centrally (no shop on purchases), so they never follow the shop filter.
+            'purchases_are_central' => (bool) $shopId,
             'total_sales' => Sale::where($saleScope)->sum('grand_total'),
             'total_sales_due' => Sale::where($saleScope)->sum('due'),
             'total_sale_returns' => SaleReturn::where($saleReturnScope)->sum('return_amount'),
@@ -132,8 +142,9 @@ class DashboardController extends Controller
                 ->leftJoin('sales as origin_sales', 'origin_sales.id', '=', 'sale_returns.sale_id')
                 ->where('sale_returns.return_status', 'approved')
                 ->when($shopId, fn ($q) => $q->where('origin_sales.shop_id', $shopId))
-                ->when($dateFrom, fn ($q) => $q->whereDate('sale_returns.created_at', '>=', $dateFrom))
-                ->when($dateTo, fn ($q) => $q->whereDate('sale_returns.created_at', '<=', $dateTo))
+                ->when($paymentStatus, fn ($q) => $q->where('origin_sales.payment_status', $paymentStatus))
+                ->when($dateFrom, fn ($q) => $q->whereDate('sale_returns.entry_date', '>=', $dateFrom))
+                ->when($dateTo, fn ($q) => $q->whereDate('sale_returns.entry_date', '<=', $dateTo))
                 ->selectRaw('COALESCE(SUM(sale_return_items.line_total - (sale_return_items.qty * COALESCE(sale_items.cost_price, products.purchase_price, 0))), 0) as profit')
                 ->value('profit');
 
@@ -164,11 +175,24 @@ class DashboardController extends Controller
         $step = $diff > 30 ? (int) ceil($diff / 30) : 1;
 
         $cursor = $chartStart->copy();
+        $lastDay = $chartEnd->copy()->startOfDay();
 
-        while ($cursor->lte($chartEnd)) {
-            $date = $cursor->toDateString();
-            $chartLabels[] = $cursor->format('d M');
-            $chartData[] = (float) ($salesChart[$date] ?? 0);
+        // Each bar covers $step days and adds up every day in it, so no sales are skipped on long ranges.
+        while ($cursor->lte($lastDay)) {
+            $bucketEnd = $cursor->copy()->addDays($step - 1);
+            if ($bucketEnd->gt($lastDay)) {
+                $bucketEnd = $lastDay->copy();
+            }
+
+            $total = 0.0;
+            for ($day = $cursor->copy(); $day->lte($bucketEnd); $day->addDay()) {
+                $total += (float) ($salesChart[$day->toDateString()] ?? 0);
+            }
+
+            $chartLabels[] = $step > 1 && ! $bucketEnd->isSameDay($cursor)
+                ? $cursor->format('d M').' – '.$bucketEnd->format('d M')
+                : $cursor->format('d M');
+            $chartData[] = $total;
             $cursor->addDays($step);
         }
 

@@ -25,6 +25,7 @@
                     <thead>
                         <tr class="border-b bg-gray-50">
                             <th class="px-5 py-3 text-left text-xs font-medium text-gray-400">Name</th>
+                            <th class="px-5 py-3 text-left text-xs font-medium text-gray-400">Shop</th>
                             <th class="px-5 py-3 text-left text-xs font-medium text-gray-400">Phone</th>
                             <th class="px-5 py-3 text-left text-xs font-medium text-gray-400">Address</th>
                             <th class="px-5 py-3 text-left text-xs font-medium text-gray-400">Documents</th>
@@ -39,6 +40,7 @@
                         @forelse($employees as $employee)
                             <tr class="hover:bg-gray-50/60">
                                 <td class="px-5 py-3 font-medium text-gray-800">{{ $employee->name }}</td>
+                                <td class="px-5 py-3 text-gray-600">{{ $employee->shop?->displayLabel() ?? 'Central' }}</td>
                                 <td class="px-5 py-3 text-gray-600">{{ $employee->phone ?? '-' }}</td>
                                 <td class="px-5 py-3 text-gray-600 max-w-xs truncate">{{ $employee->address ?? '-' }}</td>
                                 <td class="px-5 py-3 text-gray-600">{{ $employee->documents ?? '-' }}</td>
@@ -61,7 +63,7 @@
                                 </td>
                             </tr>
                         @empty
-                            <tr><td colspan="9" class="px-5 py-12 text-center text-gray-400">No employees found.</td></tr>
+                            <tr><td colspan="10" class="px-5 py-12 text-center text-gray-400">No employees found.</td></tr>
                         @endforelse
                     </tbody>
                 </table>
