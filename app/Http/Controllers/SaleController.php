@@ -775,7 +775,6 @@ class SaleController extends Controller
             ->when(! auth()->user()->canManageAllShops(), fn ($q) => $q->where('shop_id', auth()->user()->shop_id))
             ->when($currentSale, fn ($q) => $q->whereKeyNot($currentSale->id))
             ->latest()
-            ->limit(250)
             ->get()
             ->map(function (Sale $sale) use ($currentSale) {
                 $items = $sale->items->map(function (SaleItem $item) use ($currentSale) {

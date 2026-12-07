@@ -64,7 +64,7 @@ class SaleReturnController extends Controller
     {
         $nextReference = SaleReturn::generateReference();
         $customers     = Customer::orderBy('full_name')->get(['id', 'full_name', 'code', 'phone', 'address']);
-        $products      = Product::with('stock')->orderBy('product_name')->get(['id', 'product_name', 'sku']);
+        $products      = Product::with('stock')->orderBy('product_name')->get(['id', 'product_name', 'sku', 'product_code']);
 
         $sale = null;
         if ($request->filled('sale_id')) {
@@ -146,7 +146,7 @@ class SaleReturnController extends Controller
         $saleReturn->load(['items.product', 'items.saleItem', 'sale.items.product']);
 
         $customers = Customer::orderBy('full_name')->get(['id', 'full_name', 'code', 'phone', 'address']);
-        $products  = Product::with('stock')->orderBy('product_name')->get(['id', 'product_name', 'sku']);
+        $products  = Product::with('stock')->orderBy('product_name')->get(['id', 'product_name', 'sku', 'product_code']);
 
         return view('sale_returns.edit', compact('saleReturn', 'customers', 'products'));
     }

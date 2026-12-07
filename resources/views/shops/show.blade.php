@@ -48,7 +48,21 @@
                 <tbody class="divide-y">
                     @forelse($stocks as $stock)
                         <tr>
-                            <td class="px-4 py-3">{{ $stock->product?->product_name }}</td>
+                            <td class="px-4 py-3">
+                                <div class="flex items-center gap-3">
+                                    @if ($stock->product?->image)
+                                        <img src="{{ Storage::url($stock->product->image) }}" alt="{{ $stock->product->product_name }}"
+                                            class="product-zoom w-12 h-12 rounded-lg object-cover border border-gray-100 cursor-zoom-in shrink-0" loading="lazy" />
+                                    @else
+                                        <div class="w-12 h-12 rounded-lg bg-gray-100 border border-gray-100 flex items-center justify-center text-gray-300 shrink-0">
+                                            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                                                <path d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                                            </svg>
+                                        </div>
+                                    @endif
+                                    <span class="font-medium text-gray-800">{{ $stock->product?->product_name }}</span>
+                                </div>
+                            </td>
                             <td class="px-4 py-3 font-mono text-xs text-gray-600">{{ $stock->product?->sku ?? '-' }}</td>
                             <td class="px-4 py-3 text-right">{{ number_format($stock->stock_qty, 2) }}</td>
                             @if(auth()->user()->hasRole('Super Admin') || auth()->user()->is_admin)<td class="px-4 py-3 text-right">BDT {{ number_format((float) $stock->stock_qty * (float) ($stock->product?->purchase_price ?? 0), 2) }}</td>@endif
@@ -67,4 +81,22 @@
             <p class="text-sm text-gray-600">{{ $shop->users->pluck('name')->implode(', ') ?: 'No executives assigned.' }}</p>
         </div>
     </div>
+@push('scripts')
+<style>
+    .medium-zoom-overlay { z-index: 80 !important; }
+    .medium-zoom-image--opened { z-index: 81 !important; }
+</style>
+<script src="https://cdn.jsdelivr.net/npm/medium-zoom@1.1.0/dist/medium-zoom.min.js"></script>
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        if (!window.mediumZoom) return;
+
+        mediumZoom('.product-zoom', {
+            margin: 24,
+            background: 'rgba(15, 23, 42, 0.92)',
+            scrollOffset: 40,
+        });
+    });
+</script>
+@endpush
 </x-app-layout>

@@ -624,15 +624,16 @@
                     </select>
                 </div>
                 <div style="flex:1;min-width:160px">
-                    <div class="field-label">Design Code</div>
-                    <input type="text" id="return-filter-design-code" class="field-input" placeholder="Design code" autocomplete="off">
+                    <div class="field-label">Design Code / Product</div>
+                    <input type="text" id="return-filter-design-code" class="field-input" placeholder="Design code, product code or name" autocomplete="off" list="return-filter-design-code-options">
+                    <datalist id="return-filter-design-code-options"></datalist>
                 </div>
                 <button type="button" id="filter-return-sales"
                         style="height:38px;padding:0 14px;border:none;border-radius:8px;background:#1f2937;color:#fff;font-size:13px;font-weight:600;cursor:pointer">
                     Filter
                 </button>
             </div>
-            <p id="return-filter-result" style="margin:0;font-size:12px;color:#94a3b8">Filter previous sales by customer and design code. Both can be used together.</p>
+            <p id="return-filter-result" style="margin:0;font-size:12px;color:#94a3b8">Filter previous sales by customer and design code, product code or product name. Both can be used together.</p>
             <div style="display:flex;align-items:end;gap:10px;flex-wrap:wrap">
                 <div style="flex:1;min-width:220px">
                     <div class="field-label">Return Product From Sale</div>
@@ -1046,8 +1047,22 @@ function returnSaleLabel(sale) {
 }
 
 function returnProductLabel(item) {
-    return `${item.product_name || 'Unknown'}${item.sku ? ' - ' + item.sku : ''} | Qty: ${formatQty(item.available_qty)} | ${formatMoney(item.price_on_sale)}`;
+    const codes = [item.sku, item.product_code].filter(Boolean).join(' / ');
+    return `${item.product_name || 'Unknown'}${codes ? ' - ' + codes : ''} | Qty: ${formatQty(item.available_qty)} | ${formatMoney(item.price_on_sale)}`;
 }
+
+// Matches design code (sku), product code or product name.
+function returnItemMatchesQuery(item, query) {
+    return [item.sku, item.product_code, item.product_name]
+        .some(value => String(value || '').toLowerCase().includes(query));
+}
+
+function saleMatchesReturnQuery(sale, query) {
+    if (!query) return true;
+    return (sale.items || []).some(item => returnItemMatchesQuery(item, query));
+}
+
+let RETURN_FILTER_CUSTOMER_OPTIONS = [];
 
 function bindTomSelect(select, options, placeholder) {
     if (select.tomselect) {
@@ -1094,24 +1109,67 @@ function initReturnFilterCustomer() {
         text: option.textContent.trim(),
     }));
 
+    RETURN_FILTER_CUSTOMER_OPTIONS = options;
     bindTomSelect(select, options, 'Search customer...');
+    select.addEventListener('change', () => updateReturnCodeSuggestions());
+}
+
+// Narrow the customer filter to customers who appear in the code-matched sales.
+// Returns the customer id that stays selected ('' when the old one no longer fits).
+function narrowReturnFilterCustomers(matchedSales, code) {
+    const select = document.getElementById('return-filter-customer');
+    if (!select) return '';
+
+    const allowed = code
+        ? new Set(matchedSales.map(sale => String(sale.customer_id || '')).filter(Boolean))
+        : null;
+    const options = RETURN_FILTER_CUSTOMER_OPTIONS.filter(option => !option.value || !allowed || allowed.has(String(option.value)));
+    const current = returnFilterCustomerId();
+    const keep = current && options.some(option => String(option.value) === current) ? current : '';
+
+    const ts = bindTomSelect(select, options, 'Search customer...');
+    if (ts) {
+        if (keep) ts.setValue(keep, true);
+    } else {
+        select.value = keep;
+    }
+
+    return keep;
+}
+
+// Design-code suggestions, limited to products in sales of the chosen filter customer.
+function updateReturnCodeSuggestions() {
+    const list = document.getElementById('return-filter-design-code-options');
+    if (!list) return;
+
+    const filterCustomerId = returnFilterCustomerId();
+    const seen = new Set();
+    const html = [];
+
+    RETURNABLE_SALES.forEach(sale => {
+        if (filterCustomerId && String(sale.customer_id || '') !== filterCustomerId) return;
+        (sale.items || []).forEach(item => {
+            if (seen.has(item.product_id)) return;
+            seen.add(item.product_id);
+            const label = [item.product_name, item.product_code].filter(Boolean).join(' · ');
+            html.push(`<option value="${escHtml(item.sku || item.product_code || item.product_name || '')}" label="${escHtml(label)}"></option>`);
+        });
+    });
+
+    list.innerHTML = html.join('');
 }
 
 function initReturnSelectors() {
     const invoiceCustomerId = customerSelect?.value || '';
-    const filterCustomerId = returnFilterCustomerId();
     const code = (document.getElementById('return-filter-design-code')?.value || '').trim().toLowerCase();
-    const sales = RETURNABLE_SALES.filter(sale => {
+    const codeMatchedSales = RETURNABLE_SALES.filter(sale => saleMatchesReturnQuery(sale, code));
+    const filterCustomerId = narrowReturnFilterCustomers(codeMatchedSales, code);
+    const sales = codeMatchedSales.filter(sale => {
         if (filterCustomerId && String(sale.customer_id || '') !== String(filterCustomerId)) return false;
         if (!filterCustomerId && invoiceCustomerId && sale.customer_id && String(sale.customer_id) !== String(invoiceCustomerId)) return false;
-        if (!code) return true;
-
-        return (sale.items || []).some(item => {
-            const sku = String(item.sku || '').toLowerCase();
-            const productCode = String(item.product_code || '').toLowerCase();
-            return sku.includes(code) || productCode.includes(code);
-        });
+        return true;
     });
+    updateReturnCodeSuggestions();
     const options = [{ value: '', text: 'Select sale code' }].concat(
         sales.map(sale => ({ value: String(sale.id), text: returnSaleLabel(sale) }))
     );
@@ -1123,13 +1181,14 @@ function initReturnSelectors() {
     const resultEl = document.getElementById('return-filter-result');
     if (!resultEl) return;
     if (!filterCustomerId && !code) {
-        resultEl.textContent = 'Filter previous sales by customer and design code. Both can be used together.';
+        resultEl.textContent = 'Filter previous sales by customer and design code, product code or product name. Both can be used together.';
         resultEl.style.color = '#94a3b8';
     } else if (!sales.length) {
         resultEl.textContent = 'No sales found for the selected filters.';
         resultEl.style.color = '#b45309';
     } else {
-        resultEl.textContent = `${sales.length} sale${sales.length === 1 ? '' : 's'} found. Choose one below.`;
+        const customerCount = new Set(sales.map(sale => String(sale.customer_id || 'walk-in'))).size;
+        resultEl.textContent = `${sales.length} sale${sales.length === 1 ? '' : 's'} found for ${customerCount} customer${customerCount === 1 ? '' : 's'}. Choose one below.`;
         resultEl.style.color = '#047857';
     }
 }

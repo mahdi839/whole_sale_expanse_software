@@ -113,6 +113,13 @@
             'stock_qty' => (float) optional($product->stock)->stock_qty,
         ];
     })->values();
+
+    // "Name [design code · product code]" so the dropdown can be searched by any of them.
+    $productOptionLabel = function ($product) {
+        $codes = collect([$product->sku, $product->product_code])->filter()->implode(' · ');
+
+        return $product->product_name.($codes !== '' ? ' ['.$codes.']' : '');
+    };
 @endphp
 
 <div class="grid grid-cols-1 xl:grid-cols-3 gap-4">
@@ -150,12 +157,14 @@
                         </div>
 
                         <div class="md:flex-1 md:min-w-0">
-                            <label for="sale_filter_design_code" class="{{ $labelClass }}">Product Design Code</label>
+                            <label for="sale_filter_design_code" class="{{ $labelClass }}">Design Code / Product</label>
                             <input type="text"
                                    id="sale_filter_design_code"
-                                   placeholder="Enter design code"
+                                   placeholder="Design code, product code or name"
                                    autocomplete="off"
+                                   list="sale_filter_design_code_options"
                                    class="{{ $inputClass }}">
+                            <datalist id="sale_filter_design_code_options"></datalist>
                         </div>
 
                         <div class="md:w-28 md:shrink-0">
@@ -167,7 +176,7 @@
                         </div>
                     </div>
                     <p id="sale-filter-result" class="mt-2 text-xs text-gray-400">
-                        Filter by customer, sale date, and design code together. Leave them empty and click Filter to show every sale.
+                        Filter by customer, sale date, and design code / product code / product name together. Leave them empty and click Filter to show every sale.
                     </p>
                 </div>
 
@@ -265,7 +274,7 @@
                                                     data-sku="{{ $product->sku }}"
                                                     data-stock="{{ (float) optional($product->stock)->stock_qty }}"
                                                 {{ (string) ($item['product_id'] ?? '') === (string) $product->id ? 'selected' : '' }}>
-                                                {{ $product->product_name }}{{ $product->sku ? ' ['.$product->sku.']' : '' }}
+                                                {{ $productOptionLabel($product) }}
                                             </option>
                                         @endforeach
                                     </select>
@@ -493,7 +502,7 @@
                                 data-name="{{ $product->product_name }}"
                                 data-sku="{{ $product->sku }}"
                                 data-stock="{{ (float) optional($product->stock)->stock_qty }}">
-                            {{ $product->product_name }}{{ $product->sku ? ' ['.$product->sku.']' : '' }}
+                            {{ $productOptionLabel($product) }}
                         </option>
                     @endforeach
                 </select>
@@ -555,6 +564,7 @@
 <script>
     const returnSales = @json($salesJson);
     const returnProducts = @json($productsJson);
+    const returnCustomers = @json($customersJson);
 
     function fmtMoney(value) {
         const num = parseFloat(value || 0);
@@ -641,28 +651,96 @@
         });
     }
 
+    // Matches design code (sku), product code or product name.
+    function saleMatchesQuery(sale, query) {
+        if (!query) return true;
+
+        return (sale.items || []).some((item) => [item.sku, item.product_code, item.product_name]
+            .some((value) => String(value || '').toLowerCase().includes(query)));
+    }
+
+    function filterCustomerValue() {
+        const select = document.getElementById('sale_filter_customer');
+        return select?.tomselect
+            ? String(select.tomselect.getValue() || '')
+            : String(select?.value || '');
+    }
+
+    // Narrow the customer filter to customers found in sales matching the date + code filters.
+    // Returns the customer id that stays selected ('' when the old one no longer fits).
+    function narrowFilterCustomers(matchedSales, isNarrowed) {
+        const select = document.getElementById('sale_filter_customer');
+        if (!select) return '';
+
+        const allowed = isNarrowed
+            ? new Set(matchedSales.map((sale) => String(sale.customer_id || '')).filter(Boolean))
+            : null;
+        const options = [{ value: '', text: 'All customers' }].concat(
+            returnCustomers
+                .filter((customer) => !allowed || allowed.has(String(customer.id)))
+                .map((customer) => ({ value: String(customer.id), text: customer.label }))
+        );
+        const current = filterCustomerValue();
+        const keep = current && options.some((option) => option.value === current) ? current : '';
+
+        if (select.tomselect) {
+            const ts = select.tomselect;
+            ts.clear(true);
+            ts.clearOptions();
+            ts.addOptions(options);
+            ts.refreshOptions(false);
+            if (keep) ts.setValue(keep, true);
+        } else {
+            select.innerHTML = '';
+            options.forEach((option) => {
+                const el = document.createElement('option');
+                el.value = option.value;
+                el.textContent = option.text;
+                select.appendChild(el);
+            });
+            select.value = keep;
+        }
+
+        return keep;
+    }
+
+    // Design-code suggestions, limited to products in sales of the chosen customer / date.
+    function updateCodeSuggestions() {
+        const list = document.getElementById('sale_filter_design_code_options');
+        if (!list) return;
+
+        const customerId = filterCustomerValue();
+        const date = document.getElementById('sale_filter_date')?.value || '';
+        const seen = new Set();
+
+        list.innerHTML = '';
+        returnSales.forEach((sale) => {
+            if (customerId && String(sale.customer_id || '') !== customerId) return;
+            if (date && sale.date !== date) return;
+
+            (sale.items || []).forEach((item) => {
+                if (seen.has(item.product_id)) return;
+                seen.add(item.product_id);
+
+                const option = document.createElement('option');
+                option.value = item.sku || item.product_code || item.product_name || '';
+                option.label = [item.product_name, item.product_code].filter(Boolean).join(' · ');
+                list.appendChild(option);
+            });
+        });
+    }
+
     function applySaleFilter() {
-        const customerSelect = document.getElementById('sale_filter_customer');
-        const customerId = customerSelect?.tomselect
-            ? String(customerSelect.tomselect.getValue() || '')
-            : String(customerSelect?.value || '');
         const date = document.getElementById('sale_filter_date')?.value || '';
         const code = (document.getElementById('sale_filter_design_code')?.value || '').trim().toLowerCase();
         const resultEl = document.getElementById('sale-filter-result');
-        const hasFilter = Boolean(customerId || date || code);
         const saleSelect = document.getElementById('sale_id');
 
-        const matched = returnSales.filter((sale) => {
-            if (customerId && String(sale.customer_id || '') !== customerId) return false;
-            if (date && sale.date !== date) return false;
-            if (!code) return true;
-
-            return (sale.items || []).some((item) => {
-                const sku = String(item.sku || '').toLowerCase();
-                const productCode = String(item.product_code || '').toLowerCase();
-                return sku.includes(code) || productCode.includes(code);
-            });
-        });
+        const dateAndCodeMatched = returnSales.filter((sale) => (!date || sale.date === date) && saleMatchesQuery(sale, code));
+        const customerId = narrowFilterCustomers(dateAndCodeMatched, Boolean(date || code));
+        const hasFilter = Boolean(customerId || date || code);
+        const matched = dateAndCodeMatched.filter((sale) => !customerId || String(sale.customer_id || '') === customerId);
+        updateCodeSuggestions();
 
         const previous = saleSelect?.tomselect
             ? String(saleSelect.tomselect.getValue() || '')
@@ -702,7 +780,8 @@
             resultEl.textContent = '1 sale found and selected.';
             resultEl.className = 'mt-2 text-xs text-green-600';
         } else {
-            resultEl.textContent = `${matched.length} sales found. Choose one from Original Sale.`;
+            const customerCount = new Set(matched.map((sale) => String(sale.customer_id || 'walk-in'))).size;
+            resultEl.textContent = `${matched.length} sales found for ${customerCount} customer${customerCount === 1 ? '' : 's'}. Choose one from Original Sale.`;
             resultEl.className = 'mt-2 text-xs text-gray-500';
         }
     }
@@ -946,6 +1025,11 @@
         updateSummary();
 
         document.getElementById('filter-original-sales')?.addEventListener('click', applySaleFilter);
+
+        updateCodeSuggestions();
+        ['sale_filter_customer', 'sale_filter_date'].forEach((id) => {
+            document.getElementById(id)?.addEventListener('change', updateCodeSuggestions);
+        });
 
         ['sale_filter_date', 'sale_filter_design_code'].forEach((id) => {
             document.getElementById(id)?.addEventListener('keydown', (event) => {
