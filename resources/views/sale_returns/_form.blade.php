@@ -6,12 +6,19 @@
     // return is saved per sale). Editing keeps a return on its single sale.
     $multiSale = ! $saleReturn;
 
-    $sectionClass  = 'bg-white border border-gray-200 rounded-xl overflow-visible';
-    $headerClass   = 'flex flex-wrap sm:flex-nowrap items-center gap-2.5 px-4 sm:px-5 py-3 border-b border-gray-100 bg-gray-50/60';
-    $bodyClass     = 'p-4 sm:p-5';
-    $labelClass    = 'block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5';
-    $inputClass    = 'w-full h-10 sm:h-9 px-3 text-sm bg-gray-50 border border-gray-200 rounded-lg text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 transition';
-    $inputErrClass = 'w-full h-10 sm:h-9 px-3 text-sm bg-red-50 border border-red-300 rounded-lg text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-red-400/20 focus:border-red-400 transition';
+    // Look only: shared classes for the return form.
+    $sectionClass   = 'bg-white border border-gray-200/80 rounded-2xl shadow-sm overflow-visible';
+    $headerClass    = 'flex items-center gap-3 px-4 sm:px-5 py-3.5 border-b border-gray-100';
+    $bodyClass      = 'p-4 sm:p-5';
+    $stepClass      = 'flex items-center justify-center w-7 h-7 rounded-full bg-gradient-to-br from-[#3726b0] to-[#2563eb] text-white text-xs font-semibold shadow-sm shadow-indigo-500/30 shrink-0';
+    $labelClass     = 'block text-[11px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5';
+    $inputClass     = 'w-full h-10 px-3 text-sm bg-white border border-gray-200 rounded-xl shadow-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-400 transition';
+    $inputErrClass  = 'w-full h-10 px-3 text-sm bg-red-50 border border-red-300 rounded-xl shadow-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-4 focus:ring-red-400/10 focus:border-red-400 transition';
+    $rowClass       = 'relative rounded-2xl border border-gray-200 bg-white p-4 pl-5 shadow-sm hover:border-indigo-200 hover:shadow-md transition';
+    $rowAccentClass = 'absolute left-0 top-4 bottom-4 w-1 rounded-r-full bg-gradient-to-b from-indigo-500 to-blue-500';
+    $totalBoxClass  = 'h-10 px-3 inline-flex items-center w-full text-sm font-semibold bg-gray-50 border border-gray-100 rounded-xl text-gray-900';
+    $removeBtnClass = 'h-10 w-full inline-flex items-center justify-center gap-1.5 text-sm font-medium text-red-600 bg-red-50 border border-red-100 rounded-xl hover:bg-red-100 hover:text-red-700 transition';
+    $chipClass      = 'inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full bg-gray-50 border border-gray-100 text-gray-500';
 
     $allSales = \App\Models\Sale::with(['customer', 'items.product'])->orderByDesc('id')->get();
 
@@ -130,22 +137,21 @@
     };
 @endphp
 
-<div class="grid grid-cols-1 xl:grid-cols-3 gap-4">
-    <div class="xl:col-span-2 space-y-4">
+<div class="grid grid-cols-1 xl:grid-cols-3 gap-5 items-start">
+    <div class="xl:col-span-2 space-y-5">
 
-        {{-- Sale / Customer --}}
-        <div class="{{ $sectionClass }}">
+        {{-- Step 1: find the sale --}}
+        <section class="{{ $sectionClass }}">
             <div class="{{ $headerClass }}">
-                <span class="flex items-center justify-center w-6 h-6 rounded-md bg-violet-50 text-violet-700 shrink-0">
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                        <path d="M9 14l6-6m-5.5.5h.01m4.99 5h.01M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16l3.5-2 3.5 2 3.5-2 3.5 2z"/>
-                    </svg>
-                </span>
-                <span class="text-xs font-semibold text-gray-700 tracking-wide uppercase">Return Information</span>
+                <span class="{{ $stepClass }}">1</span>
+                <div class="min-w-0">
+                    <h3 class="text-sm font-semibold text-gray-900">Find the sale</h3>
+                    <p class="text-xs text-gray-400">Narrow the list by customer, sale date or product.</p>
+                </div>
             </div>
 
             <div class="{{ $bodyClass }}">
-                <div class="mb-4 pb-4 border-b border-gray-100">
+                <div class="rounded-xl bg-gradient-to-br from-indigo-50/70 via-white to-white border border-indigo-100/70 p-3 sm:p-4">
                     <div class="flex flex-col md:flex-row md:items-end gap-3">
                         <div class="md:flex-[1.4] md:min-w-0">
                             <label for="sale_filter_customer" class="{{ $labelClass }}">Customer</label>
@@ -178,7 +184,8 @@
                         <div class="md:w-28 md:shrink-0">
                             <button type="button"
                                     id="filter-original-sales"
-                                    class="h-10 sm:h-9 w-full px-4 inline-flex items-center justify-center text-sm font-medium text-white bg-gray-800 rounded-lg hover:bg-gray-900 transition">
+                                    class="h-10 w-full px-4 inline-flex items-center justify-center gap-1.5 text-sm font-semibold text-white bg-gray-900 rounded-xl shadow-sm hover:bg-gray-800 focus:outline-none focus:ring-4 focus:ring-gray-900/10 transition">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M21 21l-4.35-4.35M11 18a7 7 0 100-14 7 7 0 000 14z"/></svg>
                                 Filter
                             </button>
                         </div>
@@ -187,9 +194,22 @@
                         Filter by customer, sale date, and design code / product code / product name together. Leave them empty and click Filter to show every sale.
                     </p>
                 </div>
+            </div>
+        </section>
 
+        {{-- Step 2: return details --}}
+        <section class="{{ $sectionClass }}">
+            <div class="{{ $headerClass }}">
+                <span class="{{ $stepClass }}">2</span>
+                <div class="min-w-0">
+                    <h3 class="text-sm font-semibold text-gray-900">Return details</h3>
+                    <p class="text-xs text-gray-400">{{ $multiSale ? 'Pick one or more sales of the customer.' : 'The sale this return belongs to.' }}</p>
+                </div>
+            </div>
+
+            <div class="{{ $bodyClass }}">
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
+                    <div class="md:col-span-2">
                         <label for="sale_id" class="{{ $labelClass }}">{{ $multiSale ? 'Add Products From Sale' : 'Original Sale' }}</label>
                         <select id="sale_id" name="sale_id"
                                 class="tom-select {{ $errors->has('sale_id') ? $inputErrClass : $inputClass }}">
@@ -203,12 +223,15 @@
                         @error('sale_id')
                             <p class="mt-1 text-xs text-red-500">{{ $message }}</p>
                         @enderror
-                        <p class="mt-1.5 text-xs text-gray-400">
-                            @if($multiSale)
-                                Pick a sale to add its products. Pick another sale of the same customer to add more. One return is saved for each sale.
-                            @else
-                                Linking a sale lets you return from original sale items.
-                            @endif
+                        <p class="mt-1.5 flex items-start gap-1.5 text-xs text-gray-400">
+                            <svg class="w-3.5 h-3.5 mt-px shrink-0 text-indigo-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                            <span>
+                                @if($multiSale)
+                                    Pick a sale to add its products. Pick another sale of the same customer to add more. One return is saved for each sale.
+                                @else
+                                    Linking a sale lets you return from original sale items.
+                                @endif
+                            </span>
                         </p>
                     </div>
 
@@ -242,22 +265,21 @@
                     </div>
                 </div>
             </div>
-        </div>
+        </section>
 
-        {{-- Return Items --}}
-        <div class="{{ $sectionClass }}">
+        {{-- Step 3: products --}}
+        <section class="{{ $sectionClass }}">
             <div class="{{ $headerClass }}">
-                <span class="flex items-center justify-center w-6 h-6 rounded-md bg-blue-50 text-blue-700 shrink-0">
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                        <path d="M20 7H4a2 2 0 00-2 2v10a2 2 0 002 2h16a2 2 0 002-2V9a2 2 0 00-2-2z"/>
-                    </svg>
-                </span>
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between w-full gap-3">
-                    <span class="text-xs font-semibold text-gray-700 tracking-wide uppercase">Return Items</span>
+                <span class="{{ $stepClass }}">3</span>
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between w-full gap-3 min-w-0">
+                    <div class="min-w-0">
+                        <h3 class="text-sm font-semibold text-gray-900">Products to return</h3>
+                        <p class="text-xs text-gray-400">Check the quantity and price of every product.</p>
+                    </div>
 
                     <button type="button"
                             id="add-return-item"
-                            class="h-9 sm:h-8 px-3 inline-flex items-center justify-center gap-1.5 text-xs font-medium text-blue-700 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 transition w-full sm:w-auto">
+                            class="h-9 px-3.5 inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-100 rounded-xl hover:bg-indigo-100 transition w-full sm:w-auto shrink-0">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                             <path d="M12 4v16m8-8H4"/>
                         </svg>
@@ -268,12 +290,13 @@
 
             <div class="{{ $bodyClass }}">
                 @error('items')
-                    <p class="mb-3 text-xs text-red-500">{{ $message }}</p>
+                    <p class="mb-3 px-3 py-2 text-xs text-red-600 bg-red-50 border border-red-100 rounded-xl">{{ $message }}</p>
                 @enderror
 
                 <div id="return-items-wrapper" class="space-y-3">
                     @foreach($items as $index => $item)
-                        <div class="return-item rounded-xl border border-gray-200 bg-gray-50/60 p-4" data-index="{{ $index }}">
+                        <div class="return-item {{ $rowClass }}" data-index="{{ $index }}">
+                            <span class="{{ $rowAccentClass }}"></span>
                             <div class="grid grid-cols-1 xl:grid-cols-12 gap-3">
                                 @if($multiSale)
                                     <div class="xl:col-span-2">
@@ -350,77 +373,92 @@
 
                                 <div class="{{ $multiSale ? 'xl:col-span-1' : 'xl:col-span-2' }}">
                                     <label class="{{ $labelClass }}">Total</label>
-                                    <div class="h-10 sm:h-9 px-3 inline-flex items-center w-full text-sm bg-white border border-gray-200 rounded-lg text-gray-700">
+                                    <div class="{{ $totalBoxClass }}">
                                         <span class="return-line-total">৳{{ number_format((float) ($item['line_total'] ?? 0), 2) }}</span>
                                     </div>
                                 </div>
 
                                 <div class="xl:col-span-1">
-                                    <label class="{{ $labelClass }}">Action</label>
-                                    <button type="button"
-                                            class="remove-return-item h-10 sm:h-9 w-full inline-flex items-center justify-center text-sm font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg hover:bg-red-100 transition">
-                                        Remove
+                                    <label class="{{ $labelClass }} xl:invisible">Action</label>
+                                    <button type="button" title="Remove this product" class="remove-return-item {{ $removeBtnClass }}">
+                                        <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                                        <span class="xl:sr-only">Remove</span>
                                     </button>
                                 </div>
                             </div>
 
-                            <div class="mt-3 flex flex-wrap items-center gap-2 sm:gap-3 text-xs">
-                                <span class="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-white border border-gray-200 text-gray-500 break-all">
-                                    Design Code:
-                                    <span class="return-sku text-gray-700 font-medium">—</span>
+                            <div class="mt-3 pt-3 border-t border-dashed border-gray-100 flex flex-wrap items-center gap-2 text-[11px]">
+                                <span class="{{ $chipClass }} break-all">
+                                    Design Code
+                                    <span class="return-sku text-gray-800 font-semibold">—</span>
                                 </span>
-
-                                <span class="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-white border border-gray-200 text-gray-500">
-                                    Stock:
-                                    <span class="return-stock text-gray-700 font-medium">0</span>
+                                <span class="{{ $chipClass }}">
+                                    Stock
+                                    <span class="return-stock text-gray-800 font-semibold">0</span>
                                 </span>
-
-                                <span class="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-white border border-gray-200 text-gray-500">
-                                    Sold Qty:
-                                    <span class="return-sold-qty text-gray-700 font-medium">—</span>
+                                <span class="{{ $chipClass }}">
+                                    Sold Qty
+                                    <span class="return-sold-qty text-gray-800 font-semibold">—</span>
                                 </span>
                             </div>
                         </div>
                     @endforeach
                 </div>
             </div>
-        </div>
+        </section>
 
         {{-- Notes --}}
-        <div class="{{ $sectionClass }}">
+        <section class="{{ $sectionClass }}">
             <div class="{{ $headerClass }}">
-                <span class="flex items-center justify-center w-6 h-6 rounded-md bg-gray-100 text-gray-500 shrink-0">
+                <span class="flex items-center justify-center w-7 h-7 rounded-full bg-gray-100 text-gray-500 shrink-0">
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                         <path d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
                     </svg>
                 </span>
-                <span class="text-xs font-semibold text-gray-700 tracking-wide uppercase">Additional Details</span>
+                <div class="min-w-0">
+                    <h3 class="text-sm font-semibold text-gray-900">Notes</h3>
+                    <p class="text-xs text-gray-400">Optional. Why the products came back, condition, etc.</p>
+                </div>
             </div>
 
             <div class="{{ $bodyClass }}">
-                <div>
-                    <label for="note" class="{{ $labelClass }}">Note</label>
-                    <textarea id="note" name="note" rows="3"
-                              placeholder="Any additional notes..."
-                              class="w-full px-3 py-2 text-sm bg-gray-50 border border-gray-200 rounded-lg resize-none text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 transition">{{ old('note', $saleReturn?->note) }}</textarea>
-                    @error('note')
-                        <p class="mt-1 text-xs text-red-500">{{ $message }}</p>
-                    @enderror
-                </div>
+                <label for="note" class="sr-only">Note</label>
+                <textarea id="note" name="note" rows="3"
+                          placeholder="Any additional notes..."
+                          class="w-full px-3 py-2.5 text-sm bg-white border border-gray-200 rounded-xl shadow-sm resize-none text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-400 transition">{{ old('note', $saleReturn?->note) }}</textarea>
+                @error('note')
+                    <p class="mt-1 text-xs text-red-500">{{ $message }}</p>
+                @enderror
             </div>
-        </div>
+        </section>
     </div>
 
     {{-- Summary --}}
-    <div class="space-y-4">
+    <aside class="space-y-5 xl:sticky xl:top-4">
+        <div class="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#130f55] via-[#3726b0] to-[#2563eb] text-white p-5 shadow-lg shadow-indigo-900/10">
+            <div class="absolute -right-10 -top-12 w-36 h-36 rounded-full bg-white/10 blur-2xl"></div>
+            <div class="absolute -left-10 -bottom-14 w-40 h-40 rounded-full bg-violet-300/20 blur-3xl"></div>
+            <div class="relative">
+                <p class="text-[11px] uppercase tracking-widest text-violet-200/90 font-semibold">Return Amount</p>
+                <p id="return-amount-display" class="mt-1 text-3xl font-semibold tracking-tight break-words">৳0.00</p>
+                <div class="mt-4 pt-3 border-t border-white/15 flex items-center justify-between gap-3 text-sm">
+                    <span class="text-white/70">Subtotal</span>
+                    <span id="return-subtotal-display" class="font-semibold text-right break-words">৳0.00</span>
+                </div>
+            </div>
+        </div>
+
         <div class="{{ $sectionClass }}">
             <div class="{{ $headerClass }}">
-                <span class="flex items-center justify-center w-6 h-6 rounded-md bg-green-50 text-green-700 shrink-0">
+                <span class="flex items-center justify-center w-7 h-7 rounded-full bg-emerald-50 text-emerald-700 shrink-0">
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                         <path d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8V6m0 12v-2"/>
                     </svg>
                 </span>
-                <span class="text-xs font-semibold text-gray-700 tracking-wide uppercase">Return Summary</span>
+                <div class="min-w-0">
+                    <h3 class="text-sm font-semibold text-gray-900">Return settings</h3>
+                    <p class="text-xs text-gray-400">Discount, type and status.</p>
+                </div>
             </div>
 
             <div class="{{ $bodyClass }} space-y-4">
@@ -438,92 +476,86 @@
                     @enderror
                 </div>
 
-                <div>
-                    <label for="return_type" class="{{ $labelClass }}">Return Type</label>
-                    <select id="return_type" name="return_type"
-                            class="{{ $errors->has('return_type') ? $inputErrClass : $inputClass }}">
-                        @foreach(['exchange' => 'Exchange', 'credit' => 'Credit'] as $value => $label)
-                            <option value="{{ $value }}" {{ $returnType === $value ? 'selected' : '' }}>
-                                {{ $label }}
-                            </option>
-                        @endforeach
-                    </select>
-                    @error('return_type')
-                        <p class="mt-1 text-xs text-red-500">{{ $message }}</p>
-                    @enderror
-                </div>
-
-                <div>
-                    <label for="return_status" class="{{ $labelClass }}">Return Status</label>
-                    <select id="return_status" name="return_status"
-                            class="{{ $errors->has('return_status') ? $inputErrClass : $inputClass }}">
-                        @foreach(['pending' => 'Pending', 'approved' => 'Approved', 'rejected' => 'Rejected'] as $value => $label)
-                            <option value="{{ $value }}" {{ $returnStatus === $value ? 'selected' : '' }}>
-                                {{ $label }}
-                            </option>
-                        @endforeach
-                    </select>
-                    @error('return_status')
-                        <p class="mt-1 text-xs text-red-500">{{ $message }}</p>
-                    @enderror
-                </div>
-
-                <div>
-                    <label for="payment_method" class="{{ $labelClass }}">Payment Method</label>
-                    <select id="payment_method" name="payment_method"
-                            class="{{ $errors->has('payment_method') ? $inputErrClass : $inputClass }}">
-                        <option value="">— Select —</option>
-                        @foreach(['Cash','Bank','Bkash','Nagad','Card'] as $method)
-                            <option value="{{ $method }}"
-                                {{ old('payment_method', $saleReturn?->payment_method) === $method ? 'selected' : '' }}>
-                                {{ $method }}
-                            </option>
-                        @endforeach
-                    </select>
-                    @error('payment_method')
-                        <p class="mt-1 text-xs text-red-500">{{ $message }}</p>
-                    @enderror
-                </div>
-
-                <div>
-                    <label for="cash_memo" class="{{ $labelClass }}">Cash Memo</label>
-                    <input type="text"
-                           id="cash_memo"
-                           name="cash_memo"
-                           value="{{ old('cash_memo', $saleReturn?->cash_memo) }}"
-                           placeholder="Memo number"
-                           class="{{ $errors->has('cash_memo') ? $inputErrClass : $inputClass }}">
-                    @error('cash_memo')
-                        <p class="mt-1 text-xs text-red-500">{{ $message }}</p>
-                    @enderror
-                </div>
-
-                <div class="space-y-2 pt-2">
-                    <div class="flex items-center justify-between gap-3 bg-gray-50 border border-gray-200 rounded-lg px-4 py-3">
-                        <span class="text-xs font-medium text-gray-400 uppercase tracking-wide">Subtotal</span>
-                        <span id="return-subtotal-display" class="text-base font-semibold text-gray-800 text-right break-words">৳0.00</span>
+                <div class="grid grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2 gap-4">
+                    <div>
+                        <label for="return_type" class="{{ $labelClass }}">Return Type</label>
+                        <select id="return_type" name="return_type"
+                                class="{{ $errors->has('return_type') ? $inputErrClass : $inputClass }}">
+                            @foreach(['exchange' => 'Exchange', 'credit' => 'Credit'] as $value => $label)
+                                <option value="{{ $value }}" {{ $returnType === $value ? 'selected' : '' }}>
+                                    {{ $label }}
+                                </option>
+                            @endforeach
+                        </select>
+                        @error('return_type')
+                            <p class="mt-1 text-xs text-red-500">{{ $message }}</p>
+                        @enderror
                     </div>
 
-                    <div class="flex items-center justify-between gap-3 bg-red-50 border border-red-200 rounded-lg px-4 py-3">
-                        <span class="text-xs font-medium text-gray-400 uppercase tracking-wide">Return Amount</span>
-                        <span id="return-amount-display" class="text-base font-semibold text-red-600 text-right break-words">৳0.00</span>
+                    <div>
+                        <label for="return_status" class="{{ $labelClass }}">Return Status</label>
+                        <select id="return_status" name="return_status"
+                                class="{{ $errors->has('return_status') ? $inputErrClass : $inputClass }}">
+                            @foreach(['pending' => 'Pending', 'approved' => 'Approved', 'rejected' => 'Rejected'] as $value => $label)
+                                <option value="{{ $value }}" {{ $returnStatus === $value ? 'selected' : '' }}>
+                                    {{ $label }}
+                                </option>
+                            @endforeach
+                        </select>
+                        @error('return_status')
+                            <p class="mt-1 text-xs text-red-500">{{ $message }}</p>
+                        @enderror
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2 gap-4">
+                    <div>
+                        <label for="payment_method" class="{{ $labelClass }}">Payment Method</label>
+                        <select id="payment_method" name="payment_method"
+                                class="{{ $errors->has('payment_method') ? $inputErrClass : $inputClass }}">
+                            <option value="">— Select —</option>
+                            @foreach(['Cash','Bank','Bkash','Nagad','Card'] as $method)
+                                <option value="{{ $method }}"
+                                    {{ old('payment_method', $saleReturn?->payment_method) === $method ? 'selected' : '' }}>
+                                    {{ $method }}
+                                </option>
+                            @endforeach
+                        </select>
+                        @error('payment_method')
+                            <p class="mt-1 text-xs text-red-500">{{ $message }}</p>
+                        @enderror
+                    </div>
+
+                    <div>
+                        <label for="cash_memo" class="{{ $labelClass }}">Cash Memo</label>
+                        <input type="text"
+                               id="cash_memo"
+                               name="cash_memo"
+                               value="{{ old('cash_memo', $saleReturn?->cash_memo) }}"
+                               placeholder="Memo number"
+                               class="{{ $errors->has('cash_memo') ? $inputErrClass : $inputClass }}">
+                        @error('cash_memo')
+                            <p class="mt-1 text-xs text-red-500">{{ $message }}</p>
+                        @enderror
                     </div>
                 </div>
 
                 @if($multiSale)
-                    <div id="return-split-note" class="hidden rounded-lg border border-blue-200 bg-blue-50 px-3 py-2.5 text-xs text-blue-700"></div>
+                    <div id="return-split-note" class="hidden rounded-xl border border-blue-100 bg-blue-50 px-3 py-2.5 text-xs leading-relaxed text-blue-700"></div>
                 @endif
 
-                <div class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-700">
-                    Pending returns do not affect stock or customer balances. Approved returns apply inventory and financial changes.
+                <div class="flex items-start gap-2 rounded-xl border border-amber-100 bg-amber-50/80 px-3 py-2.5 text-xs leading-relaxed text-amber-800">
+                    <svg class="w-3.5 h-3.5 mt-px shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
+                    <span>Pending returns do not affect stock or customer balances. Approved returns apply inventory and financial changes.</span>
                 </div>
             </div>
         </div>
-    </div>
+    </aside>
 </div>
 
 <template id="return-item-template">
-    <div class="return-item rounded-xl border border-gray-200 bg-gray-50/60 p-4" data-index="__INDEX__">
+    <div class="return-item {{ $rowClass }}" data-index="__INDEX__">
+        <span class="{{ $rowAccentClass }}"></span>
         <div class="grid grid-cols-1 xl:grid-cols-12 gap-3">
             @if($multiSale)
                 <div class="xl:col-span-2">
@@ -567,34 +599,32 @@
 
             <div class="xl:col-span-1">
                 <label class="{{ $labelClass }}">Total</label>
-                <div class="h-10 sm:h-9 px-3 inline-flex items-center w-full text-sm bg-white border border-gray-200 rounded-lg text-gray-700">
+                <div class="{{ $totalBoxClass }}">
                     <span class="return-line-total">৳0.00</span>
                 </div>
             </div>
 
             <div class="xl:col-span-1">
-                <label class="{{ $labelClass }}">Action</label>
-                <button type="button"
-                        class="remove-return-item h-10 sm:h-9 w-full inline-flex items-center justify-center text-sm font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg hover:bg-red-100 transition">
-                    Remove
+                <label class="{{ $labelClass }} xl:invisible">Action</label>
+                <button type="button" title="Remove this product" class="remove-return-item {{ $removeBtnClass }}">
+                    <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                    <span class="xl:sr-only">Remove</span>
                 </button>
             </div>
         </div>
 
-        <div class="mt-3 flex flex-wrap items-center gap-2 sm:gap-3 text-xs">
-            <span class="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-white border border-gray-200 text-gray-500 break-all">
-                Design Code:
-                <span class="return-sku text-gray-700 font-medium">—</span>
+        <div class="mt-3 pt-3 border-t border-dashed border-gray-100 flex flex-wrap items-center gap-2 text-[11px]">
+            <span class="{{ $chipClass }} break-all">
+                Design Code
+                <span class="return-sku text-gray-800 font-semibold">—</span>
             </span>
-
-            <span class="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-white border border-gray-200 text-gray-500">
-                Stock:
-                <span class="return-stock text-gray-700 font-medium">0</span>
+            <span class="{{ $chipClass }}">
+                Stock
+                <span class="return-stock text-gray-800 font-semibold">0</span>
             </span>
-
-            <span class="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-white border border-gray-200 text-gray-500">
-                Sold Qty:
-                <span class="return-sold-qty text-gray-700 font-medium">—</span>
+            <span class="{{ $chipClass }}">
+                Sold Qty
+                <span class="return-sold-qty text-gray-800 font-semibold">—</span>
             </span>
         </div>
     </div>

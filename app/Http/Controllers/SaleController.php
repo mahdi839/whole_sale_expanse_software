@@ -36,7 +36,13 @@ class SaleController extends Controller
         ];
 
         $sales = Sale::query()
-            ->with(['customer', 'items.product', 'shop'])
+            ->with([
+                'customer',
+                'items.product',
+                'shop',
+                // Only for the "Returned (Credit)" label on the list.
+                'returns' => fn ($q) => $q->where('return_status', 'approved')->select('id', 'sale_id', 'return_type'),
+            ])
             ->when(! auth()->user()->canManageAllShops(), fn ($q) => $q->where('shop_id', auth()->user()->shop_id))
             ->when(auth()->user()->canManageAllShops() && $filters['shop_id'], fn ($q) => $q->where('shop_id', $filters['shop_id']))
             ->when($filters['payment_status'], fn ($q) => $q->where('payment_status', $filters['payment_status']))
@@ -260,7 +266,14 @@ class SaleController extends Controller
     public function show(Sale $sale)
     {
         $this->authorizeSaleShop($sale);
-        $sale->load(['customer', 'items.product.stock', 'shop', 'user']);
+        $sale->load([
+            'customer',
+            'items.product.stock',
+            'shop',
+            'user',
+            'returns' => fn ($q) => $q->with(['items.product', 'appliedSale'])->orderBy('created_at')->orderBy('id'),
+            'appliedReturns' => fn ($q) => $q->with(['items.product', 'sale'])->orderBy('id'),
+        ]);
 
         return view('sales.show', compact('sale'));
     }

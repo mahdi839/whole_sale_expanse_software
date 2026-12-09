@@ -137,12 +137,33 @@ it('shows a sale per row only on the new return page', function () {
     $this->actingAs($this->user)->get(route('sale-returns.create'))
         ->assertOk()
         ->assertSee('items[0][sale_id]', false)
-        ->assertSee('Add Products From Sale');
+        ->assertSee('Add Products From Sale')
+        ->assertSee('data-single-submit', false)
+        ->assertSee('data-loading-text="Saving..."', false);
 
     ($this->postReturn)([($this->returnRow)($sale)], ['return_status' => 'pending']);
 
     $this->actingAs($this->user)->get(route('sale-returns.edit', SaleReturn::sole()))
         ->assertOk()
         ->assertDontSee('items[0][sale_id]', false)
-        ->assertSee('Original Sale');
+        ->assertSee('Original Sale')
+        ->assertSee('data-loading-text="Updating..."', false);
+});
+
+it('shows the return type on the sales list and the return history on the sale page', function () {
+    $sale = ($this->makeSale)('SALE-HIST', $this->dress, 1000);
+    ($this->postReturn)([($this->returnRow)($sale, 1)], ['reference' => 'RET-000077'])
+        ->assertRedirect(route('sale-returns.index'));
+
+    $day = $sale->created_at->toDateString();
+
+    $this->actingAs($this->user)->get(route('sales.index', ['date_from' => $day, 'date_to' => $day]))
+        ->assertOk()
+        ->assertSee('Returned (Credit)');
+
+    $this->actingAs($this->user)->get(route('sales.show', $sale))
+        ->assertOk()
+        ->assertSee('Return History')
+        ->assertSee('RET-000077')
+        ->assertSeeInOrder(['1 qty', 'returned']);
 });

@@ -1,11 +1,11 @@
-{{-- Stops a sale form from being sent twice (double click, double Enter). --}}
+{{-- Stops a form marked data-single-submit from being sent twice (double click, double Enter). --}}
 <script>
 (function () {
     document.querySelectorAll('form[data-single-submit]').forEach(function (form) {
         var buttons = form.querySelectorAll('button[type="submit"], input[type="submit"]');
 
         buttons.forEach(function (button) {
-            button.dataset.originalText = button.textContent;
+            button.dataset.originalHtml = button.innerHTML;
         });
 
         form.addEventListener('submit', function (event) {
@@ -40,8 +40,8 @@
             form.dataset.submitting = '';
             form.querySelectorAll('button[type="submit"], input[type="submit"]').forEach(function (button) {
                 button.disabled = false;
-                if (button.dataset.originalText) {
-                    button.textContent = button.dataset.originalText;
+                if (button.dataset.originalHtml) {
+                    button.innerHTML = button.dataset.originalHtml;
                 }
             });
         });

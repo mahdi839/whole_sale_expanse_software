@@ -1,6 +1,28 @@
 ﻿<x-app-layout>
     <x-slot name="header">Sales</x-slot>
 
+    @php
+        // "Returned (Credit)" / "Returned (Credit, Exchange)" from the sale's approved returns.
+        $saleStatusLabel = function ($sale) {
+            if (blank($sale->status)) {
+                return 'N/A';
+            }
+
+            $label = ucfirst($sale->status);
+
+            if ($sale->status === 'returned' && $sale->relationLoaded('returns')) {
+                $types = $sale->returns->pluck('return_type')->filter()->unique()
+                    ->map(fn ($type) => ucfirst($type))->implode(', ');
+
+                if ($types !== '') {
+                    $label .= ' ('.$types.')';
+                }
+            }
+
+            return $label;
+        };
+    @endphp
+
     <div class="space-y-4">
         @if (session('success'))
             <div class="flex items-center gap-2.5 px-4 py-3 text-sm text-green-700 bg-green-50 border border-green-200 rounded-xl">
@@ -319,7 +341,7 @@
                             'bg-green-50 text-green-700' => $sale->status === 'success',
                             'bg-orange-50 text-orange-700' => $sale->status === 'returned',
                             'bg-gray-100 text-gray-600' => blank($sale->status),
-                        ])>{{ $sale->status ? ucfirst($sale->status) : 'N/A' }}</span>
+                        ])>{{ $saleStatusLabel($sale) }}</span>
                     </div>
 
                     @if ($sale->payment_method === 'Bank' && ($sale->bank || $sale->bank_details))
@@ -502,11 +524,11 @@
 
                                 <td class="px-4 py-3">
                                     <span @class([
-                                        'px-2 py-0.5 rounded-full text-xs font-medium',
+                                        'px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap',
                                         'bg-green-50 text-green-700' => $sale->status === 'success',
                                         'bg-orange-50 text-orange-700' => $sale->status === 'returned',
                                         'bg-gray-100 text-gray-600' => blank($sale->status),
-                                    ])>{{ $sale->status ? ucfirst($sale->status) : 'N/A' }}</span>
+                                    ])>{{ $saleStatusLabel($sale) }}</span>
                                 </td>
 
                                 <td class="px-4 py-3 text-right">
