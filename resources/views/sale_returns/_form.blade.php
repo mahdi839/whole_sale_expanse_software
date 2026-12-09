@@ -2,6 +2,10 @@
     $saleReturn = $saleReturn ?? null;
     $prefillSale = $sale ?? null;
 
+    // New returns can take products from several sales of one customer (one
+    // return is saved per sale). Editing keeps a return on its single sale.
+    $multiSale = ! $saleReturn;
+
     $sectionClass  = 'bg-white border border-gray-200 rounded-xl overflow-visible';
     $headerClass   = 'flex flex-wrap sm:flex-nowrap items-center gap-2.5 px-4 sm:px-5 py-3 border-b border-gray-100 bg-gray-50/60';
     $bodyClass     = 'p-4 sm:p-5';
@@ -31,6 +35,7 @@
     if (old('items')) {
         $items = collect(old('items'))->map(function ($item) {
             return [
+                'sale_id'        => $item['sale_id'] ?? '',
                 'sale_item_id'   => $item['sale_item_id'] ?? '',
                 'product_id'     => $item['product_id'] ?? '',
                 'qty'            => $item['qty'] ?? 1,
@@ -39,8 +44,9 @@
             ];
         })->values()->all();
     } elseif ($saleReturn) {
-        $items = $saleReturn->items->map(function ($item) {
+        $items = $saleReturn->items->map(function ($item) use ($saleReturn) {
             return [
+                'sale_id'        => $saleReturn->sale_id,
                 'sale_item_id'   => $item->sale_item_id,
                 'product_id'     => $item->product_id,
                 'qty'            => $item->qty,
@@ -51,6 +57,7 @@
     } elseif ($selectedSale && $selectedSale->items->count()) {
         $items = $selectedSale->items->map(function ($item) {
             return [
+                'sale_id'        => $item->sale_id,
                 'sale_item_id'   => $item->id,
                 'product_id'     => $item->product_id,
                 'qty'            => $item->qty,
@@ -60,6 +67,7 @@
         })->values()->all();
     } else {
         $items = [[
+            'sale_id'        => '',
             'sale_item_id'   => '',
             'product_id'     => '',
             'qty'            => 1,
@@ -182,7 +190,7 @@
 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
-                        <label for="sale_id" class="{{ $labelClass }}">Original Sale</label>
+                        <label for="sale_id" class="{{ $labelClass }}">{{ $multiSale ? 'Add Products From Sale' : 'Original Sale' }}</label>
                         <select id="sale_id" name="sale_id"
                                 class="tom-select {{ $errors->has('sale_id') ? $inputErrClass : $inputClass }}">
                             <option value="">— No linked sale —</option>
@@ -196,7 +204,11 @@
                             <p class="mt-1 text-xs text-red-500">{{ $message }}</p>
                         @enderror
                         <p class="mt-1.5 text-xs text-gray-400">
-                            Linking a sale lets you return from original sale items.
+                            @if($multiSale)
+                                Pick a sale to add its products. Pick another sale of the same customer to add more. One return is saved for each sale.
+                            @else
+                                Linking a sale lets you return from original sale items.
+                            @endif
                         </p>
                     </div>
 
@@ -263,6 +275,22 @@
                     @foreach($items as $index => $item)
                         <div class="return-item rounded-xl border border-gray-200 bg-gray-50/60 p-4" data-index="{{ $index }}">
                             <div class="grid grid-cols-1 xl:grid-cols-12 gap-3">
+                                @if($multiSale)
+                                    <div class="xl:col-span-2">
+                                        <label class="{{ $labelClass }}">Sale</label>
+                                        <select name="items[{{ $index }}][sale_id]"
+                                                data-current="{{ $item['sale_id'] ?? '' }}"
+                                                class="return-sale {{ $errors->has('items.'.$index.'.sale_id') ? $inputErrClass : $inputClass }}">
+                                            <option value="">— No sale —</option>
+                                            @if(! empty($item['sale_id']) && ($rowSale = $allSales->firstWhere('id', (int) $item['sale_id'])))
+                                                <option value="{{ $rowSale->id }}" selected>{{ $rowSale->reference }}</option>
+                                            @endif
+                                        </select>
+                                        @error('items.'.$index.'.sale_id')
+                                            <p class="mt-1 text-xs text-red-500">{{ $message }}</p>
+                                        @enderror
+                                    </div>
+                                @endif
                                 <div class="xl:col-span-3">
                                     <label class="{{ $labelClass }}">Product</label>
                                     <select name="items[{{ $index }}][product_id]"
@@ -294,7 +322,7 @@
                                     @enderror
                                 </div>
 
-                                <div class="xl:col-span-2">
+                                <div class="{{ $multiSale ? 'xl:col-span-1' : 'xl:col-span-2' }}">
                                     <label class="{{ $labelClass }}">Qty</label>
                                     <input type="number"
                                            step="0.01"
@@ -320,7 +348,7 @@
                                     @enderror
                                 </div>
 
-                                <div class="xl:col-span-2">
+                                <div class="{{ $multiSale ? 'xl:col-span-1' : 'xl:col-span-2' }}">
                                     <label class="{{ $labelClass }}">Total</label>
                                     <div class="h-10 sm:h-9 px-3 inline-flex items-center w-full text-sm bg-white border border-gray-200 rounded-lg text-gray-700">
                                         <span class="return-line-total">৳{{ number_format((float) ($item['line_total'] ?? 0), 2) }}</span>
@@ -482,6 +510,10 @@
                     </div>
                 </div>
 
+                @if($multiSale)
+                    <div id="return-split-note" class="hidden rounded-lg border border-blue-200 bg-blue-50 px-3 py-2.5 text-xs text-blue-700"></div>
+                @endif
+
                 <div class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-700">
                     Pending returns do not affect stock or customer balances. Approved returns apply inventory and financial changes.
                 </div>
@@ -493,7 +525,15 @@
 <template id="return-item-template">
     <div class="return-item rounded-xl border border-gray-200 bg-gray-50/60 p-4" data-index="__INDEX__">
         <div class="grid grid-cols-1 xl:grid-cols-12 gap-3">
-            <div class="xl:col-span-4">
+            @if($multiSale)
+                <div class="xl:col-span-2">
+                    <label class="{{ $labelClass }}">Sale</label>
+                    <select name="items[__INDEX__][sale_id]" class="return-sale {{ $inputClass }}">
+                        <option value="">— No sale —</option>
+                    </select>
+                </div>
+            @endif
+            <div class="{{ $multiSale ? 'xl:col-span-3' : 'xl:col-span-4' }}">
                 <label class="{{ $labelClass }}">Product</label>
                 <select name="items[__INDEX__][product_id]" class="return-product {{ $inputClass }}">
                     <option value="">— Select product —</option>
@@ -515,7 +555,7 @@
                 </select>
             </div>
 
-            <div class="xl:col-span-2">
+            <div class="{{ $multiSale ? 'xl:col-span-1' : 'xl:col-span-2' }}">
                 <label class="{{ $labelClass }}">Qty</label>
                 <input type="number" step="0.01" min="0.01" name="items[__INDEX__][qty]" value="1" class="return-qty {{ $inputClass }}">
             </div>
@@ -565,6 +605,8 @@
     const returnSales = @json($salesJson);
     const returnProducts = @json($productsJson);
     const returnCustomers = @json($customersJson);
+    // New return: every row has its own sale, so one return can cover several sales.
+    const MULTI_SALE = @json($multiSale);
 
     function fmtMoney(value) {
         const num = parseFloat(value || 0);
@@ -578,6 +620,136 @@
         const saleId = document.getElementById('sale_id')?.value;
         if (!saleId) return null;
         return returnSales.find(s => String(s.id) === String(saleId)) || null;
+    }
+
+    function findSale(saleId) {
+        if (!saleId) return null;
+        return returnSales.find(s => String(s.id) === String(saleId)) || null;
+    }
+
+    // The sale a row returns from: its own Sale field on a new return,
+    // otherwise the single Original Sale.
+    function getRowSale(itemRow) {
+        if (!MULTI_SALE) return getSelectedSale();
+        const select = itemRow.querySelector('.return-sale');
+        return findSale(select?.value || select?.getAttribute('data-current'));
+    }
+
+    function currentCustomerId() {
+        const select = document.getElementById('customer_id');
+        if (!select) return '';
+        return select.tomselect ? String(select.tomselect.getValue() || '') : String(select.value || '');
+    }
+
+    function rowSaleLabel(sale) {
+        return sale.date ? `${sale.reference} · ${sale.date}` : sale.reference;
+    }
+
+    // Sale choices for a row: the chosen customer's sales (plus the row's own sale).
+    function fillRowSaleOptions(itemRow) {
+        if (!MULTI_SALE) return;
+
+        const select = itemRow.querySelector('.return-sale');
+        if (!select) return;
+
+        const current = String(select.getAttribute('data-current') || select.value || '');
+        const customerId = currentCustomerId();
+        const sales = customerId
+            ? returnSales.filter(sale => String(sale.customer_id || '') === customerId)
+            : [];
+        const currentSale = findSale(current);
+
+        if (currentSale && !sales.some(sale => String(sale.id) === current)) {
+            sales.unshift(currentSale);
+        }
+
+        select.innerHTML = '<option value="">— No sale —</option>';
+        sales.forEach(sale => {
+            const option = document.createElement('option');
+            option.value = sale.id;
+            option.textContent = rowSaleLabel(sale);
+            select.appendChild(option);
+        });
+
+        select.value = currentSale ? current : '';
+        select.removeAttribute('data-current');
+    }
+
+    function refreshAllRowSales() {
+        if (!MULTI_SALE) return;
+        document.querySelectorAll('.return-item').forEach(row => {
+            fillRowSaleOptions(row);
+            fillSaleItemOptions(row);
+        });
+        updateSummary();
+    }
+
+    // Shows how many returns will be saved when rows come from several sales.
+    function updateSplitNote() {
+        const note = document.getElementById('return-split-note');
+        if (!note) return;
+
+        const sales = new Set();
+        document.querySelectorAll('.return-item').forEach(row => {
+            const select = row.querySelector('.return-sale');
+            sales.add(String(select?.value || ''));
+        });
+
+        if (sales.size > 1) {
+            const refs = Array.from(sales).map(id => findSale(id)?.reference || 'No sale');
+            note.textContent = `These products come from ${sales.size} sales (${refs.join(', ')}). ${sales.size} returns will be saved, one for each sale. The discount is shared between them.`;
+            note.classList.remove('hidden');
+        } else {
+            note.textContent = '';
+            note.classList.add('hidden');
+        }
+    }
+
+    // Adds a sale's products as rows (skipping ones already listed) on a new return.
+    function addSaleItemsAsRows(sale) {
+        const wrapper = document.getElementById('return-items-wrapper');
+        if (!wrapper || !sale || !sale.items.length) return;
+
+        const rows = Array.from(wrapper.querySelectorAll('.return-item'));
+        const listed = new Set(rows.map(row => String(row.querySelector('.return-sale-item')?.value || '')).filter(Boolean));
+
+        rows.forEach(row => {
+            const isBlank = !row.querySelector('.return-product')?.value
+                && !row.querySelector('.return-sale-item')?.value;
+            if (isBlank) {
+                destroyRowWidgets(row);
+                row.remove();
+            }
+        });
+
+        sale.items.forEach(item => {
+            if (listed.has(String(item.id))) return;
+            addReturnItemRow({
+                sale_id: sale.id,
+                sale_item_id: item.id,
+                product_id: item.product_id,
+                qty: item.qty,
+                price_on_sale: item.price_on_sale,
+            });
+        });
+
+        if (!wrapper.querySelectorAll('.return-item').length) {
+            addReturnItemRow();
+        }
+
+        reindexRows();
+        updateSummary();
+    }
+
+    // Keeps items[n] names in order after rows are removed, so no two rows share a number.
+    function reindexRows() {
+        document.querySelectorAll('#return-items-wrapper .return-item').forEach((row, index) => {
+            row.dataset.index = index;
+            row.querySelectorAll('[name]').forEach(field => {
+                if (!field.name.startsWith('items[')) return;
+                field.name = field.name.replace(/^items\[\d+\]/, `items[${index}]`);
+            });
+        });
     }
 
     function getProduct(productId) {
@@ -781,7 +953,9 @@
             resultEl.className = 'mt-2 text-xs text-green-600';
         } else {
             const customerCount = new Set(matched.map((sale) => String(sale.customer_id || 'walk-in'))).size;
-            resultEl.textContent = `${matched.length} sales found for ${customerCount} customer${customerCount === 1 ? '' : 's'}. Choose one from Original Sale.`;
+            resultEl.textContent = `${matched.length} sales found for ${customerCount} customer${customerCount === 1 ? '' : 's'}. ` + (MULTI_SALE
+                ? 'Pick a sale to add its products; pick another to add more.'
+                : 'Choose one from Original Sale.');
             resultEl.className = 'mt-2 text-xs text-gray-500';
         }
     }
@@ -793,7 +967,7 @@
 
         if (!saleItemSelect || !productSelect) return;
 
-        const selectedSale = getSelectedSale();
+        const selectedSale = getRowSale(itemRow);
         const selectedProductId = productSelect.value;
         const currentValue = saleItemSelect.getAttribute('data-current') || saleItemSelect.value || '';
 
@@ -866,6 +1040,7 @@
 
         document.getElementById('return-subtotal-display').textContent = fmtMoney(subtotal);
         document.getElementById('return-amount-display').textContent = fmtMoney(returnAmount);
+        updateSplitNote();
     }
 
     function updateRowFromSaleItem(itemRow) {
@@ -906,10 +1081,12 @@
         const qtyInput = itemRow.querySelector('.return-qty');
         const priceInput = itemRow.querySelector('.return-price');
         const removeBtn = itemRow.querySelector('.remove-return-item');
+        const rowSaleSelect = itemRow.querySelector('.return-sale');
 
         initReturnProductSelect(productSelect);
 
         if (itemRow.dataset.bound === '1') {
+            fillRowSaleOptions(itemRow);
             fillSaleItemOptions(itemRow);
             updateItemMeta(itemRow);
             updateItemLine(itemRow);
@@ -917,6 +1094,15 @@
         }
 
         itemRow.dataset.bound = '1';
+
+        rowSaleSelect?.addEventListener('change', () => {
+            // A new sale means a new sale item: clear the old one.
+            saleItemSelect.removeAttribute('data-current');
+            saleItemSelect.value = '';
+            fillSaleItemOptions(itemRow);
+            itemRow.querySelector('.return-sold-qty').textContent = '—';
+            updateSummary();
+        });
 
         productSelect?.addEventListener('change', () => {
             fillSaleItemOptions(itemRow);
@@ -944,9 +1130,11 @@
             if (rows.length <= 1) return;
             destroyRowWidgets(itemRow);
             itemRow.remove();
+            reindexRows();
             updateSummary();
         });
 
+        fillRowSaleOptions(itemRow);
         fillSaleItemOptions(itemRow);
         updateItemMeta(itemRow);
         updateItemLine(itemRow);
@@ -956,6 +1144,11 @@
         const wrapper = document.getElementById('return-items-wrapper');
         const template = document.getElementById('return-item-template').innerHTML;
         const index = wrapper.querySelectorAll('.return-item').length;
+
+        if (MULTI_SALE && !('sale_id' in data)) {
+            // A row added by hand starts on the sale picked above (it can be changed).
+            data.sale_id = getSelectedSale()?.id || '';
+        }
 
         const html = template.replaceAll('__INDEX__', index);
         wrapper.insertAdjacentHTML('beforeend', html);
@@ -976,6 +1169,10 @@
 
         if (data.sale_item_id) {
             itemRow.querySelector('.return-sale-item').setAttribute('data-current', data.sale_item_id);
+        }
+
+        if (MULTI_SALE && data.sale_id) {
+            itemRow.querySelector('.return-sale')?.setAttribute('data-current', data.sale_id);
         }
 
         bindRowEvents(itemRow);
@@ -1050,8 +1247,16 @@
                 }
             }
 
+            if (MULTI_SALE) {
+                refreshAllRowSales();
+                addSaleItemsAsRows(sale);
+                return;
+            }
+
             rebuildRowsFromSelectedSale();
         });
+
+        customerSelect?.addEventListener('change', refreshAllRowSales);
 
         discountInput?.addEventListener('input', updateSummary);
 

@@ -11,8 +11,10 @@ use App\Models\SaleReturnItem;
 use App\Models\Stock;
 use App\Services\StockLedger;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Response;
+use Illuminate\Validation\ValidationException;
 
 class SaleReturnController extends Controller
 {
@@ -84,52 +86,175 @@ class SaleReturnController extends Controller
             $this->authorizeSaleShop(Sale::findOrFail($validated['sale_id']));
         }
 
-        DB::transaction(function () use ($request, $validated) {
-            $reference  = $validated['reference'] ?? SaleReturn::generateReference();
-            $itemsInput = $request->input('items', []);
+        // Items can come from several sales of the customer. Each original sale
+        // gets its own return record, so stock goes back to that sale's shop and
+        // each sale's status, profit and history stay exactly as for one return.
+        $groups = $this->returnItemGroups($request, $validated);
 
-            $subtotal = collect($itemsInput)->sum(fn($i) => (float)$i['qty'] * (float)$i['price_on_sale']);
-            $discount = (float)($validated['discount'] ?? 0);
-            $returnAmount = max(0, $subtotal - $discount);
+        $references = DB::transaction(function () use ($groups, $validated) {
+            $discounts = $this->splitDiscount(
+                (float) ($validated['discount'] ?? 0),
+                $groups->map(fn ($group) => $group['subtotal'])->all()
+            );
+            $references = [];
 
-            $saleReturn = SaleReturn::create([
-                'reference'      => $reference,
-                'sale_id'        => $validated['sale_id'] ?? null,
-                'customer_id'    => $validated['customer_id'] ?? null,
-                'entry_date'     => $validated['entry_date'],
-                'discount'       => $discount,
-                'subtotal'       => $subtotal,
-                'return_amount'  => $returnAmount,
-                'return_type'    => $validated['return_type'],
-                'return_status'  => $validated['return_status'],
-                'payment_method' => $validated['payment_method'] ?? null,
-                'cash_memo'      => $validated['cash_memo'] ?? null,
-                'note'           => $validated['note'] ?? null,
-            ]);
+            foreach ($groups->values() as $index => $group) {
+                $reference = $index === 0
+                    ? ($validated['reference'] ?? SaleReturn::generateReference())
+                    : SaleReturn::generateReference();
+                $subtotal = $group['subtotal'];
+                $discount = $discounts[$index];
+                $returnAmount = max(0, $subtotal - $discount);
 
-            foreach ($itemsInput as $item) {
-                $product   = Product::findOrFail($item['product_id']);
-                $qty       = (float) $item['qty'];
-                $price     = (float) $item['price_on_sale'];
-                $lineTotal = $qty * $price;
+                $saleReturn = SaleReturn::create([
+                    'reference'      => $reference,
+                    'sale_id'        => $group['sale_id'],
+                    'customer_id'    => $validated['customer_id'] ?? null,
+                    'entry_date'     => $validated['entry_date'],
+                    'discount'       => $discount,
+                    'subtotal'       => $subtotal,
+                    'return_amount'  => $returnAmount,
+                    'return_type'    => $validated['return_type'],
+                    'return_status'  => $validated['return_status'],
+                    'payment_method' => $validated['payment_method'] ?? null,
+                    'cash_memo'      => $validated['cash_memo'] ?? null,
+                    'note'           => $validated['note'] ?? null,
+                ]);
 
-                SaleReturnItem::create([
-                    'sale_return_id' => $saleReturn->id,
-                    'sale_item_id'   => $item['sale_item_id'] ?? null,
-                    'product_id'     => $product->id,
-                    'qty'            => $qty,
-                    'price_on_sale'  => $price,
-                    'line_total'     => $lineTotal,
+                foreach ($group['items'] as $item) {
+                    $product   = Product::findOrFail($item['product_id']);
+                    $qty       = (float) $item['qty'];
+                    $price     = (float) $item['price_on_sale'];
+                    $lineTotal = $qty * $price;
+
+                    SaleReturnItem::create([
+                        'sale_return_id' => $saleReturn->id,
+                        'sale_item_id'   => $item['sale_item_id'] ?? null,
+                        'product_id'     => $product->id,
+                        'qty'            => $qty,
+                        'price_on_sale'  => $price,
+                        'line_total'     => $lineTotal,
+                    ]);
+                }
+
+                if ($saleReturn->return_status === 'approved') {
+                    $this->applyReturnEffects($saleReturn->fresh('items'));
+                }
+
+                $references[] = $reference;
+            }
+
+            return $references;
+        });
+
+        $message = count($references) > 1
+            ? count($references).' returns created, one per sale: '.implode(', ', $references).'.'
+            : 'Return created successfully.';
+
+        return redirect()->route('sale-returns.index')
+            ->with('success', $message);
+    }
+
+    /**
+     * Split the return items by the sale they came from.
+     *
+     * A row's sale is its own items[n][sale_id] (or the sale of its sale item).
+     * Requests without per-row sales (the edit page, older forms) put every row
+     * on the top "Original Sale", exactly as before.
+     */
+    private function returnItemGroups(Request $request, array $validated): Collection
+    {
+        $topSaleId = ! empty($validated['sale_id']) ? (int) $validated['sale_id'] : null;
+        $rows = collect($request->input('items', []))->values();
+
+        $saleItems = SaleItem::whereIn('id', $rows->pluck('sale_item_id')->filter()->map(fn ($id) => (int) $id)->all())
+            ->get(['id', 'sale_id'])
+            ->keyBy('id');
+
+        $rows = $rows->map(function ($item, $index) use ($topSaleId, $saleItems) {
+            if (! array_key_exists('sale_id', $item)) {
+                $item['resolved_sale_id'] = $topSaleId;
+
+                return $item;
+            }
+
+            $saleId = ! empty($item['sale_id']) ? (int) $item['sale_id'] : null;
+            $saleItem = ! empty($item['sale_item_id']) ? $saleItems->get((int) $item['sale_item_id']) : null;
+
+            if ($saleItem) {
+                if ($saleId && (int) $saleItem->sale_id !== $saleId) {
+                    throw ValidationException::withMessages([
+                        "items.$index.sale_item_id" => 'This sale item is not from the sale chosen in this row.',
+                    ]);
+                }
+
+                $saleId = (int) $saleItem->sale_id;
+            }
+
+            $item['resolved_sale_id'] = $saleId;
+
+            return $item;
+        });
+
+        $groups = $rows->groupBy(fn ($item) => (string) ($item['resolved_sale_id'] ?? ''))
+            ->map(fn ($items, $saleId) => [
+                'sale_id'  => $saleId === '' ? null : (int) $saleId,
+                'items'    => $items->values()->all(),
+                'subtotal' => $items->sum(fn ($i) => (float) $i['qty'] * (float) $i['price_on_sale']),
+            ])
+            ->values();
+
+        $sales = Sale::whereIn('id', $groups->pluck('sale_id')->filter()->all())->get()->keyBy('id');
+
+        foreach ($sales as $sale) {
+            $this->authorizeSaleShop($sale);
+        }
+
+        if ($groups->count() > 1) {
+            $customerId = ! empty($validated['customer_id']) ? (int) $validated['customer_id'] : null;
+            $saleCustomers = $sales->pluck('customer_id')->filter()->map(fn ($id) => (int) $id)->unique();
+
+            if ($saleCustomers->count() > 1) {
+                throw ValidationException::withMessages([
+                    'items' => 'All sales in one return must belong to the same customer.',
                 ]);
             }
 
-            if ($saleReturn->return_status === 'approved') {
-                $this->applyReturnEffects($saleReturn->fresh('items'));
+            if ($customerId && $saleCustomers->isNotEmpty() && $saleCustomers->first() !== $customerId) {
+                throw ValidationException::withMessages([
+                    'customer_id' => 'The chosen sales belong to a different customer.',
+                ]);
             }
-        });
+        }
 
-        return redirect()->route('sale-returns.index')
-            ->with('success', 'Return created successfully.');
+        return $groups;
+    }
+
+    /**
+     * Share the return discount between the returns in proportion to their
+     * subtotals; the last one takes the rounding remainder so the total matches.
+     */
+    private function splitDiscount(float $discount, array $subtotals): array
+    {
+        $count = count($subtotals);
+        $total = array_sum($subtotals);
+
+        if ($count <= 1 || $discount <= 0 || $total <= 0) {
+            return array_replace(array_fill(0, $count, 0.0), [0 => $discount]);
+        }
+
+        $shares = [];
+        $given = 0.0;
+
+        foreach (array_values($subtotals) as $index => $subtotal) {
+            $share = $index === $count - 1
+                ? max(0, round($discount - $given, 2))
+                : round($discount * $subtotal / $total, 2);
+            $shares[] = $share;
+            $given += $share;
+        }
+
+        return $shares;
     }
 
     public function show(SaleReturn $saleReturn)
@@ -479,6 +604,7 @@ class SaleReturnController extends Controller
             'note'                  => 'nullable|string|max:2000',
 
             'items'                 => 'required|array|min:1',
+            'items.*.sale_id'       => 'nullable|exists:sales,id',
             'items.*.sale_item_id'  => 'nullable|exists:sale_items,id',
             'items.*.product_id'    => 'required|exists:products,id',
             'items.*.qty'           => 'required|numeric|min:0.01',
