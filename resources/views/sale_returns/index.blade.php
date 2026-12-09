@@ -226,7 +226,7 @@
                     </div>
 
                     <div class="flex flex-col gap-2 pt-1">
-                        @if ($return->return_status === 'pending')
+                        @if ($return->return_status === 'pending' && ! $return->applied_sale_id)
                             <form
                                 method="POST"
                                 action="{{ route('sale-returns.approve', $return) }}"
@@ -245,6 +245,15 @@
                             </form>
                         @endif
 
+                        @if ($return->applied_sale_id)
+                            <a
+                                href="{{ route('sales.edit', $return->applied_sale_id) }}"
+                                class="w-full inline-flex items-center justify-center h-9 px-3 text-xs font-medium text-gray-600 bg-gray-50 border border-gray-200 rounded-lg hover:bg-gray-100 transition"
+                                title="This return was added inside a sale. Change it from that sale."
+                            >
+                                Edit in sale
+                            </a>
+                        @else
                         <div class="grid grid-cols-2 gap-2">
                             <a
                                 href="{{ route('sale-returns.edit', $return) }}"
@@ -274,6 +283,7 @@
                                 </button>
                             </form>
                         </div>
+                        @endif
                     </div>
                 </div>
             @empty
@@ -388,7 +398,7 @@
 
                                 <td class="px-5 py-3.5 align-top">
                                     <div class="flex items-center justify-end gap-1.5">
-                                        @if ($return->return_status === 'pending')
+                                        @if ($return->return_status === 'pending' && ! $return->applied_sale_id)
                                             <form
                                                 method="POST"
                                                 action="{{ route('sale-returns.approve', $return) }}"
@@ -407,6 +417,15 @@
                                             </form>
                                         @endif
 
+                                        @if ($return->applied_sale_id)
+                                        <a
+                                            href="{{ route('sales.edit', $return->applied_sale_id) }}"
+                                            class="inline-flex items-center h-7 px-2.5 text-xs font-medium text-gray-600 bg-gray-50 border border-gray-200 rounded-lg hover:bg-gray-100 transition"
+                                            title="This return was added inside a sale. Change it from that sale."
+                                        >
+                                            Edit in sale
+                                        </a>
+                                        @else
                                         <a
                                             href="{{ route('sale-returns.edit', $return) }}"
                                             class="inline-flex items-center gap-1.5 h-7 px-2.5 text-xs font-medium text-blue-700 bg-blue-50 border border-blue-100 rounded-lg hover:bg-blue-100 transition"
@@ -434,6 +453,7 @@
                                                 Delete
                                             </button>
                                         </form>
+                                        @endif
                                     </div>
                                 </td>
                             </tr>

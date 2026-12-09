@@ -143,6 +143,9 @@ class SaleReturnController extends Controller
     public function edit(SaleReturn $saleReturn)
     {
         $this->authorizeReturnShop($saleReturn);
+        if ($blocked = $this->blockAppliedReturn($saleReturn)) {
+            return $blocked;
+        }
         $saleReturn->load(['items.product', 'items.saleItem', 'sale.items.product']);
 
         $customers = Customer::orderBy('full_name')->get(['id', 'full_name', 'code', 'phone', 'address']);
@@ -153,8 +156,11 @@ class SaleReturnController extends Controller
 
     public function update(Request $request, SaleReturn $saleReturn)
     {
-        $validated = $this->validateReturn($request, $saleReturn->id);
         $this->authorizeReturnShop($saleReturn);
+        if ($blocked = $this->blockAppliedReturn($saleReturn)) {
+            return $blocked;
+        }
+        $validated = $this->validateReturn($request, $saleReturn->id);
         if (! empty($validated['sale_id'])) {
             $this->authorizeSaleShop(Sale::findOrFail($validated['sale_id']));
         }
@@ -216,6 +222,9 @@ class SaleReturnController extends Controller
     public function destroy(SaleReturn $saleReturn)
     {
         $this->authorizeReturnShop($saleReturn);
+        if ($blocked = $this->blockAppliedReturn($saleReturn)) {
+            return $blocked;
+        }
         DB::transaction(function () use ($saleReturn) {
             $saleReturn->load('items');
 
@@ -247,6 +256,9 @@ class SaleReturnController extends Controller
     public function approve(SaleReturn $saleReturn)
     {
         $this->authorizeReturnShop($saleReturn);
+        if ($blocked = $this->blockAppliedReturn($saleReturn)) {
+            return $blocked;
+        }
         if ($saleReturn->return_status === 'approved') {
             return back()->with('error', 'Return is already approved.');
         }
@@ -322,6 +334,24 @@ class SaleReturnController extends Controller
             'Content-Type'        => 'text/csv',
             'Content-Disposition' => 'attachment; filename="' . $fileName . '"',
         ]);
+    }
+
+    /**
+     * A return added inside a sale is part of that sale: the sale's return
+     * credit, paid and due were worked out with it. Changing or deleting it
+     * here would leave the sale still showing the credit while the customer's
+     * due goes up, so it can only be changed from the sale itself.
+     */
+    private function blockAppliedReturn(SaleReturn $saleReturn): ?\Illuminate\Http\RedirectResponse
+    {
+        if (! $saleReturn->applied_sale_id) {
+            return null;
+        }
+
+        $reference = $saleReturn->appliedSale?->reference ?? 'its sale';
+
+        return redirect()->route('sale-returns.index')
+            ->with('error', 'Return '.$saleReturn->reference.' was added inside sale '.$reference.'. Edit or remove it from that sale.');
     }
 
     private function applyReturnEffects(SaleReturn $ret): void

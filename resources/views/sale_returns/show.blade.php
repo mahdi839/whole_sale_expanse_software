@@ -49,7 +49,7 @@
                     </div>
                 </div>
                 <div class="flex flex-wrap gap-2">
-                    @if($saleReturn->return_status === 'pending')
+                    @if($saleReturn->return_status === 'pending' && ! $saleReturn->applied_sale_id)
                         <form method="POST" action="{{ route('sale-returns.approve', $saleReturn) }}" onsubmit="return confirm('Approve this return?')">
                             @csrf
                             <button type="submit" class="h-10 px-4 rounded-lg bg-white text-emerald-700 text-sm font-semibold hover:bg-gray-100 transition">
@@ -57,9 +57,15 @@
                             </button>
                         </form>
                     @endif
-                    <a href="{{ route('sale-returns.edit', $saleReturn) }}" class="h-10 px-4 inline-flex items-center justify-center rounded-lg bg-white text-[#1e3a5f] text-sm font-semibold hover:bg-gray-100 transition">
-                        Edit return
-                    </a>
+                    @if($saleReturn->applied_sale_id)
+                        <a href="{{ route('sales.edit', $saleReturn->applied_sale_id) }}" class="h-10 px-4 inline-flex items-center justify-center rounded-lg bg-white text-[#1e3a5f] text-sm font-semibold hover:bg-gray-100 transition" title="This return was added inside a sale. Change it from that sale.">
+                            Edit in sale
+                        </a>
+                    @else
+                        <a href="{{ route('sale-returns.edit', $saleReturn) }}" class="h-10 px-4 inline-flex items-center justify-center rounded-lg bg-white text-[#1e3a5f] text-sm font-semibold hover:bg-gray-100 transition">
+                            Edit return
+                        </a>
+                    @endif
                 </div>
             </div>
         </div>

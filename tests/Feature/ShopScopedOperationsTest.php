@@ -245,6 +245,8 @@ it('keeps invoice due snapshots correct after later customer activity', function
         'date' => now()->toDateString(),
     ])->assertRedirect(route('dues.manual'));
 
+    $this->travel(1)->seconds();
+
     $this->actingAs($user)->post(route('sales.store'), [
         'reference' => 'SALE-SNAPSHOT',
         'customer_id' => $customer->id,
@@ -261,6 +263,8 @@ it('keeps invoice due snapshots correct after later customer activity', function
     expect((float) $sale->customer_balance_before_sale)->toBe(90.0)
         ->and((float) $sale->customer_due_after_sale)->toBe(140.0)
         ->and((float) $customer->fresh()->due)->toBe(140.0);
+
+    $this->travel(1)->seconds();
 
     $this->actingAs($user)->post(route('cash-transactions.store'), [
         'direction' => 'in',

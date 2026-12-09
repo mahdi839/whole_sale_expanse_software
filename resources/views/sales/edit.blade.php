@@ -22,7 +22,7 @@
                 </span>
             </div>
 
-            <form method="POST" action="{{ route('sales.update', $sale) }}">
+            <form method="POST" action="{{ route('sales.update', $sale) }}" data-single-submit>
                 @csrf
                 @method('PUT')
 
@@ -45,7 +45,8 @@
 
                     <button
                         type="submit"
-                        class="h-10 px-5 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 w-full sm:w-auto"
+                        data-loading-text="Updating..."
+                        class="h-10 px-5 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 w-full sm:w-auto disabled:opacity-60 disabled:cursor-not-allowed"
                     >
                         Update Sale
                     </button>
@@ -53,4 +54,6 @@
             </form>
         </div>
     </div>
+
+    @include('sales._single_submit')
 </x-app-layout>

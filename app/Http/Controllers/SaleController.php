@@ -2,10 +2,8 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\CashTransaction;
 use App\Models\Customer;
 use App\Models\Expense;
-use App\Models\ManualDue;
 use App\Models\Product;
 use App\Models\PurchaseItem;
 use App\Models\Sale;
@@ -289,9 +287,6 @@ class SaleController extends Controller
         $this->authorizeSaleShop($sale);
 
         DB::transaction(function () use ($request, $sale, $validated) {
-            $originalCustomerId = $sale->customer_id ? (int) $sale->customer_id : null;
-            $customerBalanceBeforeSale = $sale->customer_balance_before_sale;
-
             // Reverse old stock
             foreach ($sale->items as $oldItem) {
                 $stock = Stock::where('product_id', $oldItem->product_id)
@@ -361,25 +356,6 @@ class SaleController extends Controller
                 'note' => $validated['note'] ?? null,
             ]);
 
-            if ($sale->customer_id) {
-                if (
-                    is_null($customerBalanceBeforeSale)
-                    || $originalCustomerId !== (int) $sale->customer_id
-                ) {
-                    $customerBalanceBeforeSale = $this->customerBalanceBeforeSale($sale->fresh());
-                }
-
-                $sale->update([
-                    'customer_balance_before_sale' => $customerBalanceBeforeSale,
-                ]);
-            } else {
-                $customerBalanceBeforeSale = null;
-                $sale->update([
-                    'customer_balance_before_sale' => null,
-                    'customer_due_after_sale' => null,
-                ]);
-            }
-
             foreach ($itemsInput as $item) {
                 $product = Product::findOrFail($item['product_id']);
                 $qty = (float) $item['qty'];
@@ -433,15 +409,25 @@ class SaleController extends Controller
 
             $this->createAppliedSaleReturns($sale, $request->input('returns', []));
 
-            if (! is_null($customerBalanceBeforeSale)) {
+            // Refresh the due snapshot from the live customer account once every
+            // change of this edit is in place.
+            if ($sale->customer_id) {
+                $customerBalanceBeforeSale = $this->customerBalanceBeforeSale($sale->fresh());
+
                 $sale->update([
+                    'customer_balance_before_sale' => $customerBalanceBeforeSale,
                     'customer_due_after_sale' => max(
                         0,
-                        (float) $customerBalanceBeforeSale
+                        $customerBalanceBeforeSale
                             + $grandTotal
                             - $returnAmount
                             - $paid
                     ),
+                ]);
+            } else {
+                $sale->update([
+                    'customer_balance_before_sale' => null,
+                    'customer_due_after_sale' => null,
                 ]);
             }
 
@@ -512,22 +498,19 @@ class SaleController extends Controller
         $customerTotalDue = null;
 
         if ($sale->customer) {
-            $balanceBeforeSale = $sale->customer_balance_before_sale;
+            // Always worked out from the live customer account, so a saved
+            // snapshot that went stale (an earlier sale deleted or edited later)
+            // can never print a wrong previous due.
+            $balanceBeforeSale = $this->customerBalanceBeforeSale($sale);
 
-            if (is_null($balanceBeforeSale)) {
-                $balanceBeforeSale = $this->customerBalanceBeforeSale($sale);
-            }
-
-            $customerPreviousDue = max(0, (float) $balanceBeforeSale);
-            $customerTotalDue = ! is_null($sale->customer_due_after_sale)
-                ? (float) $sale->customer_due_after_sale
-                : max(
-                    0,
-                    (float) $balanceBeforeSale
-                        + (float) $sale->grand_total
-                        - (float) $sale->return_amount
-                        - (float) $sale->paid
-                );
+            $customerPreviousDue = max(0, $balanceBeforeSale);
+            $customerTotalDue = max(
+                0,
+                $balanceBeforeSale
+                    + (float) $sale->grand_total
+                    - (float) $sale->return_amount
+                    - (float) $sale->paid
+            );
         }
 
         return view('sales.invoice', compact('sale', 'totalQtyDisplay', 'customerTotalDue', 'customerPreviousDue'));
@@ -686,50 +669,97 @@ class SaleController extends Controller
         ]);
     }
 
+    /**
+     * The customer's balance (sale - paid) right before this sale was made.
+     *
+     * Worked out backward from the customer's live balance: everything that
+     * happened from this sale onward is taken back out. Because it starts from
+     * the real balance, earlier sales that were later deleted or edited, bank
+     * payments and opening balances are all counted exactly as the customer
+     * account counts them, so the invoice never shows a stale previous due.
+     */
     private function customerBalanceBeforeSale(Sale $sale): float
     {
-        if (! $sale->customer_id) {
+        if (! $sale->customer_id || ! $sale->created_at) {
             return 0;
         }
 
-        $beforeSale = fn ($query) => $query
-            ->where('created_at', '<', $sale->created_at)
-            ->orWhere(fn ($sub) => $sub
-                ->where('created_at', $sale->created_at)
-                ->where('id', '<', $sale->id));
+        $customer = Customer::find($sale->customer_id);
 
-        $saleTotals = Sale::query()
-            ->where('customer_id', $sale->customer_id)
-            ->where($beforeSale)
-            ->selectRaw('COALESCE(SUM(grand_total), 0) as total_sale, COALESCE(SUM(paid), 0) as total_paid')
-            ->first();
+        if (! $customer) {
+            return 0;
+        }
 
-        $returnTotal = (float) SaleReturn::query()
-            ->where('customer_id', $sale->customer_id)
+        $customerId = (int) $sale->customer_id;
+        $saleTime = $sale->created_at;
+        $saleId = (int) $sale->id;
+
+        // This sale and every sale made after it.
+        $fromThisSale = fn ($query, string $table) => $query->where(fn ($q) => $q
+            ->where($table.'.created_at', '>', $saleTime)
+            ->orWhere(fn ($same) => $same
+                ->where($table.'.created_at', $saleTime)
+                ->where($table.'.id', '>=', $saleId)));
+
+        // Sales add grand_total to total_sale and paid to total_paid.
+        $laterSales = (float) DB::table('sales')
+            ->where('customer_id', $customerId)
+            ->where(fn ($q) => $fromThisSale($q, 'sales'))
+            ->selectRaw('COALESCE(SUM(grand_total - paid), 0) as net')
+            ->value('net');
+
+        // Returns added inside a sale belong to the time of that sale (they are
+        // re-created whenever that sale is edited, so their own date is not used).
+        $laterAppliedReturns = (float) DB::table('sale_returns')
+            ->join('sales as applied_sales', 'applied_sales.id', '=', 'sale_returns.applied_sale_id')
+            ->where('sale_returns.customer_id', $customerId)
+            ->where('sale_returns.return_status', 'approved')
+            ->where('sale_returns.return_type', '!=', 'exchange')
+            ->where(fn ($q) => $fromThisSale($q, 'applied_sales'))
+            ->sum('sale_returns.return_amount');
+
+        $laterReturns = (float) DB::table('sale_returns')
+            ->whereNull('applied_sale_id')
+            ->where('customer_id', $customerId)
             ->where('return_status', 'approved')
             ->where('return_type', '!=', 'exchange')
-            ->where('created_at', '<', $sale->created_at)
+            ->where('created_at', '>', $saleTime)
             ->sum('return_amount');
 
-        $cashPaid = (float) CashTransaction::query()
-            ->where('customer_id', $sale->customer_id)
+        // Manual cash / bank customer payments (sale payments are already in sales.paid).
+        $laterCashPaid = (float) DB::table('cash_transactions')
+            ->where('customer_id', $customerId)
             ->whereNull('source_type')
-            ->where('created_at', '<', $sale->created_at)
-            ->selectRaw('COALESCE(SUM(CASE WHEN direction = "in" THEN amount ELSE -amount END), 0) as paid')
+            ->where('created_at', '>', $saleTime)
+            ->selectRaw("COALESCE(SUM(CASE WHEN direction = 'in' THEN amount ELSE -amount END), 0) as paid")
             ->value('paid');
 
-        $manualDue = (float) ManualDue::query()
+        $laterBankPaid = (float) DB::table('bank_transactions')
+            ->where('customer_id', $customerId)
+            ->whereNull('source_type')
+            ->where('created_at', '>', $saleTime)
+            ->selectRaw("COALESCE(SUM(CASE WHEN direction = 'in' THEN amount ELSE -amount END), 0) as paid")
+            ->value('paid');
+
+        $laterManualDue = (float) DB::table('manual_dues')
             ->where('party_type', 'customer')
-            ->where('customer_id', $sale->customer_id)
-            ->where('created_at', '<', $sale->created_at)
-            ->selectRaw('COALESCE(SUM(CASE WHEN adjustment_type = "subtract" THEN -amount ELSE amount END), 0) as amount')
+            ->where('customer_id', $customerId)
+            ->where('created_at', '>', $saleTime)
+            ->selectRaw("COALESCE(SUM(CASE WHEN adjustment_type = 'subtract' THEN -amount ELSE amount END), 0) as amount")
             ->value('amount');
 
-        return (float) ($saleTotals->total_sale ?? 0)
-            + $manualDue
-            - $returnTotal
-            - (float) ($saleTotals->total_paid ?? 0)
-            - $cashPaid;
+        $currentBalance = (float) $customer->total_sale - (float) $customer->total_paid;
+
+        return round(
+            $currentBalance
+                - $laterSales
+                + $laterAppliedReturns
+                + $laterReturns
+                + $laterCashPaid
+                + $laterBankPaid
+                - $laterManualDue,
+            2
+        );
     }
 
     private function resolvePurchaseItem(int $productId, ?int $purchaseItemId): ?PurchaseItem
@@ -951,6 +981,14 @@ class SaleController extends Controller
     private function reverseSaleReturnEffects(SaleReturn $ret): void
     {
         $ret->loadMissing(['items', 'sale', 'appliedSale']);
+
+        // Only undo what is still applied. A return that is no longer approved
+        // already had its stock and customer credit taken back, and undoing it
+        // again would add its amount to the customer's due a second time.
+        if ($ret->return_status !== 'approved') {
+            return;
+        }
+
         $shopId = $ret->restockShopId();
 
         foreach ($ret->items as $item) {
@@ -975,7 +1013,8 @@ class SaleController extends Controller
             }
         }
 
-        if ($ret->customer_id) {
+        // An exchange never lowered the customer's total, so nothing to add back.
+        if ($ret->customer_id && $ret->return_type !== 'exchange') {
             $customer = Customer::find($ret->customer_id);
             if ($customer) {
                 $customer->increment('total_sale', (float) $ret->return_amount);

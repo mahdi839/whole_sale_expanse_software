@@ -19,7 +19,7 @@
                 </span>
             </div>
 
-            <form method="POST" action="{{ route('sales.store') }}">
+            <form method="POST" action="{{ route('sales.store') }}" data-single-submit>
                 @csrf
                 <div class="p-6">
                     @if($errors->any())
@@ -31,9 +31,11 @@
                 </div>
                 <div class="flex justify-end gap-2.5 px-6 py-4 border-t border-gray-100 bg-gray-50/60">
                     <a href="{{ route('sales.index') }}" class="h-9 px-4 inline-flex items-center text-sm font-medium text-gray-600 bg-white border border-gray-200 rounded-lg hover:bg-gray-50">Cancel</a>
-                    <button type="submit" class="h-9 px-5 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700">Save Sale</button>
+                    <button type="submit" data-loading-text="Saving..." class="h-9 px-5 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 disabled:opacity-60 disabled:cursor-not-allowed">Save Sale</button>
                 </div>
             </form>
         </div>
     </div>
+
+    @include('sales._single_submit')
 </x-app-layout>
